@@ -103,15 +103,94 @@ class AppLogger {
   static final List<LogEntry> _inMemoryLogs = [];
   static final ValueNotifier<List<LogEntry>> logsNotifier = ValueNotifier<List<LogEntry>>([]);
 
-  /// Menyaring data sensitif (password, secret, token, apiKey) agar tidak pernah tercetak di log
-  static String sanitize(String input) {
+  /// Menyaring dan menyamarkan seluruh data sensitif (PII & kredensial) sebelum dicatat ke log/SQLite.
+  /// Melindungi email, UUID (`user_id`), `telegram_chat_id`, token Bearer, JWT (`eyJ...`), dan API key.
+  static String sanitizeSensitiveData(String input) {
+    if (input.isEmpty) return input;
     var output = input;
+
+    // 1. Masking pasangan key-value rahasia (password, token, secret, apiKey, anonKey, dll.)
     output = output.replaceAllMapped(
-      RegExp(r'''(password|token|secret|apiKey|anonKey|key)\s*[:=]\s*["']?([^"',\s]+)["']?''', caseSensitive: false),
+      RegExp(
+        r'''(password|access_token|refresh_token|telegram_bot_token|authorization|token|secret|apiKey|anonKey|key)\s*[:=]\s*["']?([^"',\s\r\n]+)["']?''',
+        caseSensitive: false,
+      ),
       (match) => '${match.group(1)}=[REDACTED]',
     );
+
+    // 2. Masking header Authorization Bearer <token>
+    output = output.replaceAllMapped(
+      RegExp(r'\bBearer\s+[A-Za-z0-9\-_\.=]+', caseSensitive: false),
+      (_) => 'Bearer [REDACTED]',
+    );
+
+    // 3. Masking token JWT (eyJ...)
+    output = output.replaceAllMapped(
+      RegExp(r'\beyJ[A-Za-z0-9_-]{8,}(?:\.[A-Za-z0-9_-]*)*\b'),
+      (_) => '[JWT_REDACTED]',
+    );
+
+    // 4. Masking Telegram Bot Token (bot123456:ABC... atau 123456:ABC...)
+    output = output.replaceAllMapped(
+      RegExp(r'\bbot\d{6,12}:[A-Za-z0-9_-]{16,}\b', caseSensitive: false),
+      (_) => 'bot[REDACTED]',
+    );
+    output = output.replaceAllMapped(
+      RegExp(r'\b\d{6,12}:[A-Za-z0-9_-]{20,}\b'),
+      (_) => '[BOT_TOKEN_REDACTED]',
+    );
+
+    // 5. Masking Supabase publishable/secret key (sb_publishable_... / sb_secret_...)
+    output = output.replaceAllMapped(
+      RegExp(r'\bsb_(?:publishable|secret)_[A-Za-z0-9_-]+\b'),
+      (_) => '[API_KEY_REDACTED]',
+    );
+
+    // 6. Masking telegram_chat_id / chat_id (sisakan 3 digit terakhir, misal: ***571)
+    output = output.replaceAllMapped(
+      RegExp(
+        r'''((?:telegram_?chat_?id|chat_?id|Telegram\s+Chat\s+ID|Chat\s+ID|ke\s+Telegram)\s*(?:[:=]\s*|\(\s*|\s+)["']?)(-?\d{4,16})''',
+        caseSensitive: false,
+      ),
+      (match) {
+        final prefix = match.group(1)!;
+        final rawId = match.group(2)!;
+        final digitsOnly = rawId.replaceAll('-', '');
+        final visibleSuffix = digitsOnly.length > 3
+            ? digitsOnly.substring(digitsOnly.length - 3)
+            : digitsOnly;
+        return '$prefix***$visibleSuffix';
+      },
+    );
+
+    // 7. Masking alamat email (contoh: dierlyawanw@gmail.com -> di***@gmail.com)
+    output = output.replaceAllMapped(
+      RegExp(r'\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b'),
+      (match) {
+        final local = match.group(1)!;
+        final domain = match.group(2)!;
+        if (local.length <= 1) {
+          return '***@$domain';
+        } else if (local.length == 2) {
+          return '${local[0]}***@$domain';
+        }
+        return '${local.substring(0, 2)}***@$domain';
+      },
+    );
+
+    // 8. Masking UUID (user_id Supabase) dengan menyisakan 4 karakter awal & akhir
+    output = output.replaceAllMapped(
+      RegExp(
+        r'\b([0-9a-fA-F]{4})[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{8}([0-9a-fA-F]{4})\b',
+      ),
+      (match) => '${match.group(1)}****-****-****-****-****${match.group(2)}',
+    );
+
     return output;
   }
+
+  /// Alias kompatibilitas ke sanitasi data sensitif
+  static String sanitize(String input) => sanitizeSensitiveData(input);
 
   static void info(String tag, String message) {
     _log(LogLevel.info, tag, message);
@@ -136,9 +215,9 @@ class AppLogger {
     Object? error,
     StackTrace? stackTrace,
   ]) {
-    final sanitizedMessage = sanitize(message);
-    final errorStr = error == null ? null : sanitize(error.toString());
-    final stackStr = stackTrace?.toString();
+    final sanitizedMessage = sanitizeSensitiveData(message);
+    final errorStr = error == null ? null : sanitizeSensitiveData(error.toString());
+    final stackStr = stackTrace == null ? null : sanitizeSensitiveData(stackTrace.toString());
 
     final entry = LogEntry(
       level: level,
@@ -216,9 +295,9 @@ class AppLogger {
     buffer.writeln('Waktu Ekspor: ${DateTime.now().toIso8601String()}');
     buffer.writeln('======================================\n');
     for (final log in target) {
-      buffer.writeln(log.toString());
+      buffer.writeln(sanitizeSensitiveData(log.toString()));
       buffer.writeln('--------------------------------------');
     }
-    return buffer.toString();
+    return sanitizeSensitiveData(buffer.toString());
   }
 }

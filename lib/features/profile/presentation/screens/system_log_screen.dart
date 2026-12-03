@@ -37,9 +37,14 @@ class _SystemLogScreenState extends State<SystemLogScreen> {
   }
 
   void _copyAllLogs(List<LogEntry> logs) {
-    final text = AppLogger.exportLogsAsText(logs: logs);
+    final text = AppLogger.sanitizeSensitiveData(
+      AppLogger.exportLogsAsText(logs: logs),
+    );
     Clipboard.setData(ClipboardData(text: text));
-    AppSnackBar.showSuccess(context, 'Berhasil menyalin ${logs.length} log ke clipboard');
+    AppSnackBar.showSuccess(
+      context,
+      'Berhasil menyalin ${logs.length} log tersanitasi. Jangan bagikan ke sembarang pihak.',
+    );
   }
 
   Future<void> _confirmClearLogs() async {
@@ -119,9 +124,10 @@ class _SystemLogScreenState extends State<SystemLogScreen> {
                     tooltip: 'Salin Log Ini',
                     icon: const Icon(Icons.copy_rounded, size: 20),
                     onPressed: () {
-                      Clipboard.setData(ClipboardData(text: log.toString()));
+                      final sanitizedEntry = AppLogger.sanitizeSensitiveData(log.toString());
+                      Clipboard.setData(ClipboardData(text: sanitizedEntry));
                       Navigator.pop(ctx);
-                      AppSnackBar.showSuccess(context, 'Entri log berhasil disalin');
+                      AppSnackBar.showSuccess(context, 'Entri log tersanitasi berhasil disalin');
                     },
                   ),
                 ],
@@ -352,6 +358,40 @@ class _SystemLogScreenState extends State<SystemLogScreen> {
                         ),
                       );
                     }).toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Peringatan Keamanan Privasi Log
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF422006) : Colors.amber.shade50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: isDark ? const Color(0xFF92400E) : Colors.amber.shade300,
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.privacy_tip_outlined,
+                  size: 18,
+                  color: isDark ? Colors.amber.shade300 : Colors.amber.shade900,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Peringatan Keamanan: Data sensitif telah disamarkan otomatis. Tetap jangan bagikan log diagnostik ke sembarang pihak.',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark ? Colors.amber.shade100 : Colors.amber.shade900,
+                      height: 1.3,
+                    ),
                   ),
                 ),
               ],
