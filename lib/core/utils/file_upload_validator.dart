@@ -66,8 +66,12 @@ class FileUploadValidator {
     final trimmed = rawFileName.trim();
     if (trimmed.isEmpty) return 'unnamed_file.jpg';
 
-    // Ambil hanya nama file tanpa path direktori
-    final basename = p.basename(trimmed);
+    // Ambil hanya nama file tanpa path direktori (mendukung separator Windows & Unix)
+    final pathParts = trimmed
+        .split(RegExp(r'[/\\]+'))
+        .where((segment) => segment.isNotEmpty)
+        .toList();
+    final basename = pathParts.isEmpty ? '' : pathParts.last;
 
     // Ganti karakter ilegal (\, /, :, *, ?, ", <, >, |, spasi) dengan underscore
     final cleaned = basename.replaceAll(RegExp(r'[\/\\:\*\?"<>\|\s]+'), '_');
