@@ -67,6 +67,56 @@ class Receipt {
     return DateTime(date.year, date.month, date.day);
   }
 
+  static const List<String> _indonesianMonths = [
+    'Januari',
+    'Februari',
+    'Maret',
+    'April',
+    'Mei',
+    'Juni',
+    'Juli',
+    'Agustus',
+    'September',
+    'Oktober',
+    'November',
+    'Desember',
+  ];
+
+  /// Format tanggal lokal Bahasa Indonesia tanpa ketergantungan inisialisasi intl locale
+  static String formatIndonesianDate(DateTime date) {
+    final day = date.day.toString().padLeft(2, '0');
+    final month = _indonesianMonths[date.month - 1];
+    return '$day $month ${date.year}';
+  }
+
+  /// Menghasilkan ringkasan info garansi terformat untuk disalin ke clipboard (Small Feature P13)
+  String toWarrantySummaryText({DateTime? referenceDate}) {
+    final ref = referenceDate ?? DateTime.now();
+    final daysLeft = remainingDaysAsOf(ref);
+    final currentStatus = statusAsOf(ref);
+
+    String remainingLabel;
+    if (daysLeft < 0) {
+      remainingLabel = 'Kedaluwarsa ${-daysLeft} hari lalu';
+    } else if (daysLeft == 0) {
+      remainingLabel = 'Berakhir hari ini (0 hari tersisa)';
+    } else {
+      remainingLabel = '$daysLeft hari tersisa';
+    }
+
+    return '''
+RINGKASAN INFO GARANSI - SIMPANNOTA
+-----------------------------------
+Barang         : $productName
+Toko/Merchant  : $storeName
+Kategori       : ${category.label}
+Tanggal Beli   : ${formatIndonesianDate(purchaseDate)}
+Durasi Garansi : $warrantyDurationLabel
+Batas Garansi  : ${formatIndonesianDate(expirationDate)}
+Status         : ${currentStatus.label} ($remainingLabel)'''
+        .trim();
+  }
+
   /// Menghasilkan label teks durasi garansi yang rapi (contoh: '1 Bulan 15 Hari' atau '15 Hari' atau '12 Bulan')
   String get warrantyDurationLabel {
     if (warrantyMonths > 0 && warrantyDays > 0) {

@@ -4,6 +4,7 @@ import '../../domain/receipt.dart';
 import '../../services/receipt_repository.dart';
 import '../../../../core/services/notification_service.dart';
 import '../../../../core/services/app_logger.dart';
+import '../../../../core/utils/input_validator.dart';
 
 import 'receipt_list_notifier.dart';
 
@@ -74,11 +75,13 @@ class AddReceiptNotifier extends Notifier<AddReceiptState> {
         simulateError: simulateError,
         simulateEmpty: simulateEmpty,
       );
-      
+      if (!ref.mounted) return;
+
       // Jika berhasil, perbarui state kategori dengan AsyncValue.data()
       // Riverpod dan UI nantinya bisa membaca apakah List-nya ada isi atau kosong.
       state = state.copyWith(categoriesState: AsyncValue.data(categories));
     } catch (e, stack) {
+      if (!ref.mounted) return;
       // Jika terjadi kesalahan saat fetching (Kondisi UI 4: Error State), 
       // tangkap pesan error dan kembalikan state AsyncValue.error().
       state = state.copyWith(categoriesState: AsyncValue.error(e, stack));
@@ -119,8 +122,14 @@ class AddReceiptNotifier extends Notifier<AddReceiptState> {
       return null;
     }
 
-    if (warrantyMonths <= 0 && warrantyDays <= 0) {
-      state = state.copyWith(validationError: 'Durasi garansi (bulan/hari) tidak boleh kosong atau 0.');
+    final warrantyError = InputValidator.validateWarrantyInput(
+      purchaseDate: purchaseDate,
+      warrantyMonths: warrantyMonths,
+      warrantyDays: warrantyDays,
+    );
+    if (warrantyError != null) {
+      AppLogger.warning('RECEIPT', 'Validasi form gagal: $warrantyError');
+      state = state.copyWith(validationError: warrantyError);
       return null;
     }
 

@@ -83,5 +83,45 @@ class InputValidator {
     }
     return null;
   }
+
+  /// Validasi tanggal beli & durasi garansi agar konsisten dan bebas nilai negatif (BUG-P13-04)
+  static String? validateWarrantyInput({
+    required DateTime? purchaseDate,
+    required int warrantyMonths,
+    required int warrantyDays,
+    DateTime? referenceDate,
+  }) {
+    if (purchaseDate == null) {
+      return 'Tanggal beli harus diisi.';
+    }
+
+    final now = referenceDate ?? DateTime.now();
+    final todayDateOnly = DateTime(now.year, now.month, now.day);
+    final purchaseDateOnly = DateTime(purchaseDate.year, purchaseDate.month, purchaseDate.day);
+
+    if (purchaseDateOnly.isAfter(todayDateOnly)) {
+      return 'Tanggal beli tidak boleh di masa depan.';
+    }
+
+    if (warrantyMonths < 0 || warrantyDays < 0) {
+      return 'Durasi garansi tidak boleh bernilai negatif.';
+    }
+
+    if (warrantyMonths <= 0 && warrantyDays <= 0) {
+      return 'Durasi garansi (bulan/hari) tidak boleh kosong atau 0.';
+    }
+
+    final expirationDateOnly = DateTime(
+      purchaseDate.year,
+      purchaseDate.month + warrantyMonths,
+      purchaseDate.day,
+    ).add(Duration(days: warrantyDays));
+
+    if (!expirationDateOnly.isAfter(purchaseDateOnly)) {
+      return 'Tanggal kedaluwarsa garansi harus setelah tanggal pembelian.';
+    }
+
+    return null;
+  }
 }
 

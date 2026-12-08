@@ -124,11 +124,18 @@ class ReceiptRepository {
         return data
             .map((json) => Receipt.fromJson(json as Map<String, dynamic>))
             .toList();
-      } catch (e) {
+      } catch (e, stack) {
+        AppLogger.warning(
+          'RECEIPT',
+          'Gagal memuat nota dari Supabase, fallback ke SQLite lokal: $e',
+          e,
+          stack,
+        );
         // Jika tabel Supabase belum ada atau koneksi bermasalah, fallback ke SQLite
         try {
           return await _dbHelper.getReceipts();
-        } catch (_) {
+        } catch (dbErr, dbStack) {
+          AppLogger.error('RECEIPT', 'Fallback SQLite getReceipts gagal: $dbErr', dbErr, dbStack);
           throw Exception('Gagal memuat data dari Supabase: $e');
         }
       }
@@ -269,7 +276,17 @@ class ReceiptRepository {
               .eq('id', id);
           return 1;
         }
-      } catch (e) {
+      } catch (e, stack) {
+        AppLogger.warning(
+          'RECEIPT',
+          'Gagal memperbarui nota ID $id di Supabase, mencoba fallback SQLite lokal: $e',
+          e,
+          stack,
+        );
+        try {
+          final updated = await _dbHelper.updateReceipt(receipt);
+          if (updated > 0) return updated;
+        } catch (_) {}
         throw Exception('Gagal memperbarui nota di Supabase: $e');
       }
     }
@@ -286,7 +303,17 @@ class ReceiptRepository {
       try {
         await sb.from('receipts').delete().eq('id', id);
         return 1;
-      } catch (e) {
+      } catch (e, stack) {
+        AppLogger.warning(
+          'RECEIPT',
+          'Gagal menghapus nota ID $id di Supabase, mencoba fallback SQLite lokal: $e',
+          e,
+          stack,
+        );
+        try {
+          final deleted = await _dbHelper.deleteReceipt(id);
+          if (deleted > 0) return deleted;
+        } catch (_) {}
         throw Exception('Gagal menghapus nota di Supabase: $e');
       }
     }

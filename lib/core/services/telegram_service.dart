@@ -124,6 +124,14 @@ _Pesan ini dikirimkan otomatis oleh sistem SimpanNota langsung ke akun Telegram 
       );
     }
 
+    if (message.trim().isEmpty) {
+      AppLogger.warning('TELEGRAM', 'Isi pesan pengingat Telegram kosong.');
+      return const TelegramSendResult(
+        status: TelegramSendStatus.error,
+        message: 'Isi pesan pengingat tidak boleh kosong.',
+      );
+    }
+
     final url = Uri.parse('https://api.telegram.org/bot$token/sendMessage');
 
     try {

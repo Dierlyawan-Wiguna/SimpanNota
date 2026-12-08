@@ -1,6 +1,8 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -169,17 +171,19 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                                   color: Colors.grey,
                                 ),
                               )
-                            : Image.file(
-                                File(currentImagePath),
-                                fit: BoxFit.contain,
-                                width: double.infinity,
-                                errorBuilder: (context, error, stackTrace) =>
-                                    const Icon(
-                                  Icons.broken_image,
-                                  size: 100,
-                                  color: Colors.grey,
-                                ),
-                              ),
+                            : File(currentImagePath).existsSync()
+                                ? Image.file(
+                                    File(currentImagePath),
+                                    fit: BoxFit.contain,
+                                    width: double.infinity,
+                                    errorBuilder: (context, error, stackTrace) =>
+                                        _buildMissingImagePlaceholder(
+                                      'Gagal memuat file gambar nota.',
+                                    ),
+                                  )
+                                : _buildMissingImagePlaceholder(
+                                    'File foto lokal tidak ditemukan di perangkat.',
+                                  ),
                       ),
                     ),
                   ),
@@ -279,12 +283,49 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                           icon: const Icon(Icons.download, color: Colors.white),
                           onPressed: () async {
                             try {
+                              if (currentImagePath.trim().isEmpty) {
+                                throw Exception('Path foto tidak tersedia.');
+                              }
+
+                              String pathToSave = currentImagePath;
+                              if (currentImagePath.startsWith('http://') ||
+                                  currentImagePath.startsWith('https://')) {
+                                final uri = Uri.parse(currentImagePath);
+                                final client = HttpClient();
+                                try {
+                                  final request = await client.getUrl(uri);
+                                  final response = await request.close();
+                                  if (response.statusCode != 200) {
+                                    throw Exception(
+                                      'Gagal mengunduh foto dari cloud (HTTP ${response.statusCode})',
+                                    );
+                                  }
+                                  final bytesBuilder = BytesBuilder(copy: false);
+                                  await for (final chunk in response) {
+                                    bytesBuilder.add(chunk);
+                                  }
+                                  final tempFile = File(
+                                    '${Directory.systemTemp.path}/simpannota_${DateTime.now().millisecondsSinceEpoch}.jpg',
+                                  );
+                                  await tempFile.writeAsBytes(bytesBuilder.takeBytes());
+                                  pathToSave = tempFile.path;
+                                } finally {
+                                  client.close();
+                                }
+                              } else if (!File(currentImagePath).existsSync()) {
+                                AppLogger.warning(
+                                  'STORAGE',
+                                  'File foto lokal tidak ditemukan saat unduh galeri: $currentImagePath',
+                                );
+                                throw Exception('File foto lokal tidak ditemukan di perangkat.');
+                              }
+
                               final hasAccess = await Gal.hasAccess();
                               if (!hasAccess) {
                                 await Gal.requestAccess();
                               }
 
-                              await Gal.putImage(currentImagePath);
+                              await Gal.putImage(pathToSave);
 
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
@@ -459,7 +500,57 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                     ),
                   ),
 
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
+
+                  // Small Feature P13: Tombol Salin Ringkasan Info Garansi untuk klaim CS/Servis
+                  Semantics(
+                    button: true,
+                    label: 'Salin Ringkasan Info Garansi',
+                    hint: 'Menyalin rincian produk, toko, dan masa garansi ke clipboard',
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: OutlinedButton.icon(
+                        onPressed: () {
+                          final summary = receipt.toWarrantySummaryText();
+                          Clipboard.setData(ClipboardData(text: summary));
+                          AppLogger.info(
+                            'RECEIPT',
+                            'Ringkasan info garansi disalin ke clipboard: ${receipt.productName}',
+                          );
+                          AppSnackBar.showSuccess(
+                            context,
+                            'Ringkasan info garansi berhasil disalin ke clipboard!',
+                          );
+                        },
+                        icon: Icon(
+                          Icons.copy_all_rounded,
+                          size: 18,
+                          color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                        ),
+                        label: Text(
+                          'Salin Ringkasan Garansi',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                            color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
+                          side: BorderSide(
+                            color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                            width: 1.2,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
 
                   // Task 5: Kartu Pengingat Garansi Telegram Otomatis
                   Container(
@@ -1180,6 +1271,33 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
         AppSnackBar.showError(context, 'Tidak dapat membuka Telegram: $e');
       }
     }
+  }
+
+  Widget _buildMissingImagePlaceholder(String message) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      color: Colors.grey.shade900,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(
+            Icons.broken_image_outlined,
+            size: 64,
+            color: Colors.grey,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Color _getStatusColor(WarrantyStatus status) {
