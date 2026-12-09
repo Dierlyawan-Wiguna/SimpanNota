@@ -103,37 +103,65 @@ void main() {
   });
 
   group('SupabaseConstants Configuration Tests', () {
-    test('supabaseUrl has valid https format and host', () {
-      expect(SupabaseConstants.supabaseUrl.startsWith('https://'), isTrue);
-      expect(SupabaseConstants.supabaseUrl.endsWith('.supabase.co'), isTrue);
-    });
-
-    test('supabaseAnonKey is non-empty string', () {
+    test('supabaseUrl and supabaseAnonKey are non-empty environment values', () {
+      expect(SupabaseConstants.supabaseUrl, isA<String>());
+      expect(SupabaseConstants.supabaseUrl.isNotEmpty, isTrue);
+      expect(SupabaseConstants.supabaseAnonKey, isA<String>());
       expect(SupabaseConstants.supabaseAnonKey.isNotEmpty, isTrue);
-      expect(SupabaseConstants.supabaseAnonKey.startsWith('sb_'), isTrue);
     });
 
-    test('isConfigured returns true with production values', () {
-      expect(SupabaseConstants.isConfigured, isTrue);
+    test('isValidConfig returns true for valid https URL and publishable key', () {
+      expect(
+        SupabaseConstants.isValidConfig(
+          'https://example-project.supabase.co',
+          'sb_publishable_valid_key',
+        ),
+        isTrue,
+      );
+    });
+
+    test('isValidConfig returns false when URL or key uses placeholder or empty', () {
+      expect(
+        SupabaseConstants.isValidConfig(
+          'YOUR_SUPABASE_URL_HERE',
+          'sb_publishable_valid_key',
+        ),
+        isFalse,
+      );
+      expect(
+        SupabaseConstants.isValidConfig(
+          'https://example-project.supabase.co',
+          'YOUR_SUPABASE_ANON_KEY_HERE',
+        ),
+        isFalse,
+      );
+      expect(SupabaseConstants.isValidConfig('', ''), isFalse);
     });
 
     test('telegramBotToken is string type and defaults safely', () {
       expect(SupabaseConstants.telegramBotToken, isA<String>());
     });
 
-    test('isTelegramBotConfigured evaluates based on token content', () {
-      // By default empty in test environment
-      expect(SupabaseConstants.isTelegramBotConfigured, isFalse);
+    test('isTelegramBotConfigured and isValidTelegramToken evaluate token safely', () {
+      expect(
+        SupabaseConstants.isTelegramBotConfigured,
+        equals(SupabaseConstants.isValidTelegramToken(SupabaseConstants.telegramBotToken)),
+      );
+      expect(SupabaseConstants.isValidTelegramToken(''), isFalse);
+      expect(SupabaseConstants.isValidTelegramToken('YOUR_BOT_TOKEN'), isFalse);
+      expect(SupabaseConstants.isValidTelegramToken('123456:ABC-DEF'), isTrue);
     });
 
-    test('supabaseUrl parses as valid URI with host', () {
-      final uri = Uri.parse(SupabaseConstants.supabaseUrl);
-      expect(uri.scheme, 'https');
-      expect(uri.host, 'qycksxjnohxvyxgjtusw.supabase.co');
-    });
-
-    test('isConfigured is false if URL placeholder is present', () {
-      expect(SupabaseConstants.isConfigured, isTrue);
+    test('isConfigured matches active environment dart-define state', () {
+      expect(
+        SupabaseConstants.isConfigured,
+        equals(
+          SupabaseConstants.isValidConfig(
+            SupabaseConstants.supabaseUrl,
+            SupabaseConstants.supabaseAnonKey,
+          ),
+        ),
+      );
     });
   });
 
