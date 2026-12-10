@@ -63,6 +63,8 @@ void main() {
       expect(find.text('Simpan'), findsOneWidget);
 
       // Tutup dialog
+      await tester.ensureVisible(find.text('Batal'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Batal'));
       await tester.pumpAndSettle();
       expect(find.text('Telegram Chat ID (Opsional)'), findsNothing);

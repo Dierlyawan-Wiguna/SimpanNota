@@ -137,6 +137,7 @@ class _ProfileFormState extends State<ProfileForm> {
   late final TextEditingController _telegramController;
   late final TextEditingController _botTokenController;
   String? _localError;
+  bool _obscureBotToken = true;
 
   @override
   void initState() {
@@ -333,6 +334,8 @@ class _ProfileFormState extends State<ProfileForm> {
           ),
         ),
         const SizedBox(height: 16),
+        _buildTelegramTutorialPanel(isDark),
+        const SizedBox(height: 14),
         Text(
           'Telegram Chat ID (Opsional)',
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor),
@@ -366,138 +369,6 @@ class _ProfileFormState extends State<ProfileForm> {
               ),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             ),
-          ),
-        ),
-        const SizedBox(height: 8),
-
-        // Helper teks dan tautan interaktif
-        Container(
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF0F2B48) : const Color(0xFFF0F9FF),
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: isDark ? const Color(0xFF1E4976) : const Color(0xFFBAE6FD)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.info_outline,
-                    size: 16,
-                    color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: RichText(
-                      text: TextSpan(
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isDark ? const Color(0xFFBAE6FD) : const Color(0xFF0369A1),
-                          height: 1.3,
-                        ),
-                        children: const [
-                          TextSpan(text: 'Dapatkan User ID angka Anda dari bot '),
-                          TextSpan(
-                            text: '@userinfobot',
-                            style: TextStyle(fontWeight: FontWeight.bold),
-                          ),
-                          TextSpan(text: ' di Telegram lalu tekan /start.'),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 6,
-                alignment: WrapAlignment.spaceBetween,
-                children: [
-                  Semantics(
-                    button: true,
-                    label: 'Buka bot userinfobot di Telegram',
-                    child: InkWell(
-                      onTap: () => _openExternalLink('https://t.me/userinfobot'),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.open_in_new,
-                            size: 13,
-                            color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Buka @userinfobot',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Semantics(
-                    button: true,
-                    label: 'Buka bot BotFather di Telegram',
-                    child: InkWell(
-                      onTap: () => _openExternalLink('https://t.me/BotFather'),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.smart_toy_outlined,
-                            size: 13,
-                            color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              'Buka @BotFather',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                                decoration: TextDecoration.underline,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Semantics(
-                    button: true,
-                    label: 'Tautan unduh aplikasi Telegram di Google Play Store',
-                    child: InkWell(
-                      onTap: () => _openExternalLink(
-                        'https://play.google.com/store/apps/details?id=org.telegram.messenger',
-                      ),
-                      child: Text(
-                        'Download Telegram',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
           ),
         ),
         const SizedBox(height: 16),
@@ -537,6 +408,7 @@ class _ProfileFormState extends State<ProfileForm> {
           child: TextFormField(
             controller: _botTokenController,
             enabled: !widget.isLoading,
+            obscureText: _obscureBotToken,
             style: textStyle,
             decoration: InputDecoration(
               hintText: 'Contoh: 123456789:ABCdefGhIJKlmNo...',
@@ -544,6 +416,20 @@ class _ProfileFormState extends State<ProfileForm> {
               prefixIcon: Icon(
                 Icons.smart_toy_outlined,
                 color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0088CC),
+              ),
+              suffixIcon: IconButton(
+                key: const Key('toggle_bot_token_visibility'),
+                tooltip: _obscureBotToken ? 'Tampilkan Bot Token' : 'Sembunyikan Bot Token',
+                onPressed: widget.isLoading
+                    ? null
+                    : () => setState(() => _obscureBotToken = !_obscureBotToken),
+                icon: Icon(
+                  _obscureBotToken
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                ),
               ),
               filled: true,
               fillColor: fieldFillColor,
@@ -561,15 +447,6 @@ class _ProfileFormState extends State<ProfileForm> {
               ),
               contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             ),
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Dapatkan token dari @BotFather di Telegram lalu klik Mulai di bot Anda untuk pengiriman 100% otomatis.',
-          style: TextStyle(
-            fontSize: 10.5,
-            color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
-            height: 1.3,
           ),
         ),
 
@@ -622,6 +499,177 @@ class _ProfileFormState extends State<ProfileForm> {
             ],
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildTelegramTutorialPanel(bool isDark) {
+    final accentColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+    final panelBg = isDark ? const Color(0xFF0F2B48) : const Color(0xFFF0F9FF);
+    final panelBorder = isDark ? const Color(0xFF1E4976) : const Color(0xFFBAE6FD);
+    final textColor = isDark ? const Color(0xFFBAE6FD) : const Color(0xFF0369A1);
+
+    return Material(
+      color: panelBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: panelBorder),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          key: const Key('telegram_tutorial_expansion'),
+          initiallyExpanded: false,
+          dense: true,
+          tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 0),
+          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          iconColor: accentColor,
+          collapsedIconColor: accentColor,
+          leading: Icon(Icons.help_outline_rounded, size: 18, color: accentColor),
+          title: Text(
+            'Cara Mendapatkan Chat ID & Bot Token (4 Langkah)',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: accentColor,
+            ),
+          ),
+          children: [
+            _buildTutorialStep(
+              stepTitle: 'Langkah 1 — Ambil Chat ID',
+              description: 'Buka @userinfobot, tekan Start, lalu salin angka Id Anda.',
+              accentColor: accentColor,
+              textColor: textColor,
+              actionLabel: 'Buka @userinfobot',
+              actionIcon: Icons.open_in_new,
+              onActionTap: () => _openExternalLink('https://t.me/userinfobot'),
+            ),
+            const SizedBox(height: 10),
+            _buildTutorialStep(
+              stepTitle: 'Langkah 2 — Buat Bot Baru',
+              description:
+                  'Buka @BotFather, kirim perintah /newbot, ikuti petunjuk nama & username bot, lalu salin HTTP API Token.',
+              accentColor: accentColor,
+              textColor: textColor,
+              actionLabel: 'Buka @BotFather',
+              actionIcon: Icons.smart_toy_outlined,
+              onActionTap: () => _openExternalLink('https://t.me/BotFather'),
+            ),
+            const SizedBox(height: 10),
+            _buildTutorialStep(
+              stepTitle: 'Langkah 3 — Aktifkan Bot (Wajib)',
+              description:
+                  'Klik tautan bot baru Anda di pesan balasan @BotFather, lalu tekan Start / Mulai agar bot diizinkan mengirim pengingat otomatis.',
+              accentColor: accentColor,
+              textColor: textColor,
+            ),
+            const SizedBox(height: 10),
+            _buildTutorialStep(
+              stepTitle: 'Langkah 4 — Simpan Konfigurasi',
+              description:
+                  'Tempel Chat ID dan Bot Token pada kolom di bawah, lalu tekan Simpan.',
+              accentColor: accentColor,
+              textColor: textColor,
+            ),
+            const SizedBox(height: 10),
+            Divider(height: 1, color: panelBorder),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'Belum memiliki aplikasi Telegram?',
+                  style: TextStyle(fontSize: 11, color: textColor),
+                ),
+                Semantics(
+                  button: true,
+                  label: 'Tautan unduh aplikasi Telegram di Google Play Store',
+                  child: InkWell(
+                    onTap: () => _openExternalLink(
+                      'https://play.google.com/store/apps/details?id=org.telegram.messenger',
+                    ),
+                    child: Text(
+                      'Download Telegram',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: accentColor,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTutorialStep({
+    required String stepTitle,
+    required String description,
+    required Color accentColor,
+    required Color textColor,
+    String? actionLabel,
+    IconData? actionIcon,
+    VoidCallback? onActionTap,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          stepTitle,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: accentColor,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          description,
+          style: TextStyle(
+            fontSize: 11,
+            color: textColor,
+            height: 1.35,
+          ),
+        ),
+        if (actionLabel != null && onActionTap != null) ...[
+          const SizedBox(height: 4),
+          Semantics(
+            button: true,
+            label: actionLabel,
+            child: InkWell(
+              onTap: onActionTap,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (actionIcon != null) ...[
+                    Icon(actionIcon, size: 13, color: accentColor),
+                    const SizedBox(width: 4),
+                  ],
+                  Flexible(
+                    child: Text(
+                      actionLabel,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: accentColor,
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
