@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:simpan_nota/features/receipts/domain/category.dart';
 import 'package:simpan_nota/features/receipts/domain/receipt.dart';
+import 'package:simpan_nota/features/receipts/domain/warranty_status.dart';
 import 'package:simpan_nota/features/receipts/presentation/controllers/add_receipt_notifier.dart';
 import 'package:simpan_nota/features/receipts/presentation/controllers/receipt_list_notifier.dart';
 
@@ -79,42 +80,74 @@ void main() {
     });
   });
 
-  group('SelectedCategoryNotifier Tests', () {
-    test('initial category selection is null (all)', () {
+  group('SelectedCategoriesNotifier & WarrantyStatusFiltersNotifier Tests', () {
+    test('initial category selection is empty set (all)', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      expect(container.read(selectedCategoryProvider), isNull);
+      expect(container.read(selectedCategoriesProvider), isEmpty);
+      expect(container.read(activeFilterCountProvider), 0);
     });
 
-    test('select sets specific category', () {
+    test('toggle adds and removes multiple categories', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      container.read(selectedCategoryProvider.notifier).select(Category.elektronik);
-      expect(container.read(selectedCategoryProvider), Category.elektronik);
+      final notifier = container.read(selectedCategoriesProvider.notifier);
+      notifier.toggle(Category.elektronik);
+      notifier.toggle(Category.kendaraan);
+      expect(
+        container.read(selectedCategoriesProvider),
+        {Category.elektronik, Category.kendaraan},
+      );
+      expect(container.read(activeFilterCountProvider), 2);
+
+      notifier.toggle(Category.elektronik);
+      expect(container.read(selectedCategoriesProvider), {Category.kendaraan});
+      expect(container.read(activeFilterCountProvider), 1);
     });
 
-    test('select switches category to kendaraan', () {
+    test('clear resets categories and statuses to empty', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      final notifier = container.read(selectedCategoryProvider.notifier);
-      notifier.select(Category.elektronik);
-      notifier.select(Category.kendaraan);
-      expect(container.read(selectedCategoryProvider), Category.kendaraan);
+      container
+          .read(selectedCategoriesProvider.notifier)
+          .setAll({Category.pakaian, Category.lainnya});
+      container
+          .read(selectedStatusFiltersProvider.notifier)
+          .toggle(WarrantyStatus.active);
+      expect(container.read(activeFilterCountProvider), 3);
+
+      container.read(selectedCategoriesProvider.notifier).clear();
+      container.read(selectedStatusFiltersProvider.notifier).clear();
+      expect(container.read(selectedCategoriesProvider), isEmpty);
+      expect(container.read(selectedStatusFiltersProvider), isEmpty);
+      expect(container.read(activeFilterCountProvider), 0);
     });
 
-    test('select null resets to all categories', () {
+    test('toggleQuickFilter activates single status and resets when tapped again', () {
       final container = ProviderContainer();
       addTearDown(container.dispose);
 
-      final notifier = container.read(selectedCategoryProvider.notifier);
-      notifier.select(Category.pakaian);
-      expect(container.read(selectedCategoryProvider), Category.pakaian);
+      final notifier = container.read(selectedStatusFiltersProvider.notifier);
+      notifier.toggleQuickFilter(WarrantyStatus.expiringSoon);
+      expect(
+        container.read(selectedStatusFiltersProvider),
+        {WarrantyStatus.expiringSoon},
+      );
 
-      notifier.select(null);
-      expect(container.read(selectedCategoryProvider), isNull);
+      // Re-tap active quick card resets status filter
+      notifier.toggleQuickFilter(WarrantyStatus.expiringSoon);
+      expect(container.read(selectedStatusFiltersProvider), isEmpty);
+
+      // Tap another status switches directly
+      notifier.toggleQuickFilter(WarrantyStatus.active);
+      notifier.toggleQuickFilter(WarrantyStatus.expired);
+      expect(
+        container.read(selectedStatusFiltersProvider),
+        {WarrantyStatus.expired},
+      );
     });
   });
 
@@ -240,7 +273,7 @@ void main() {
       expect(filtered.first.storeName, 'Samsung Store');
     });
 
-    test('filters list by selected category', () async {
+    test('filters list by single and multiple selected categories (OR logic)', () async {
       final container = ProviderContainer(
         overrides: [
           receiptListProvider.overrideWith(() => _MockReceiptListNotifier(mockList)),
@@ -249,11 +282,73 @@ void main() {
       addTearDown(container.dispose);
 
       await container.read(receiptListProvider.future);
-      container.read(selectedCategoryProvider.notifier).select(Category.pakaian);
-      final filtered = container.read(filteredReceiptListProvider).value!;
+      container.read(selectedCategoriesProvider.notifier).toggle(Category.pakaian);
+      final singleFiltered = container.read(filteredReceiptListProvider).value!;
 
-      expect(filtered.length, 1);
-      expect(filtered.first.category, Category.pakaian);
+      expect(singleFiltered.length, 1);
+      expect(singleFiltered.first.category, Category.pakaian);
+
+      // Multi-select categories: pakaian OR elektronik -> includes all 3
+      container.read(selectedCategoriesProvider.notifier).toggle(Category.elektronik);
+      final multiFiltered = container.read(filteredReceiptListProvider).value!;
+      expect(multiFiltered.length, 3);
+    });
+
+    test('combines search query AND multi-select categories AND multi-select statuses AND sort', () async {
+      final now = DateTime.now();
+      final activePhone = Receipt(
+        id: 10,
+        productName: 'Samsung Galaxy A55',
+        category: Category.elektronik,
+        storeName: 'Samsung Official',
+        purchaseDate: now.subtract(const Duration(days: 5)),
+        warrantyMonths: 12,
+        imagePath: '/mock/a55.jpg',
+      );
+      final expiringBlender = Receipt(
+        id: 11,
+        productName: 'Samsung Microwave',
+        category: Category.perabotan,
+        storeName: 'Best Store',
+        purchaseDate: now.subtract(const Duration(days: 20)),
+        warrantyMonths: 0,
+        warrantyDays: 30,
+        imagePath: '/mock/micro.jpg',
+      );
+      final expiredJacket = Receipt(
+        id: 12,
+        productName: 'Samsung Outdoor Jacket',
+        category: Category.pakaian,
+        storeName: 'Outlet',
+        purchaseDate: now.subtract(const Duration(days: 400)),
+        warrantyMonths: 6,
+        imagePath: '/mock/jacket.jpg',
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          receiptListProvider.overrideWith(
+            () => _MockReceiptListNotifier([activePhone, expiringBlender, expiredJacket]),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(receiptListProvider.future);
+      container.read(searchQueryProvider.notifier).update('samsung');
+      container
+          .read(selectedCategoriesProvider.notifier)
+          .setAll({Category.elektronik, Category.perabotan});
+      container
+          .read(selectedStatusFiltersProvider.notifier)
+          .setAll({WarrantyStatus.active, WarrantyStatus.expiringSoon});
+      container.read(sortOptionProvider.notifier).select(ReceiptSortOption.expiringSoon);
+
+      final result = container.read(filteredReceiptListProvider).value!;
+      expect(result.length, 2);
+      // expiringBlender expires sooner than activePhone
+      expect(result[0].productName, 'Samsung Microwave');
+      expect(result[1].productName, 'Samsung Galaxy A55');
     });
 
     test('sorts list by newest purchase date', () async {

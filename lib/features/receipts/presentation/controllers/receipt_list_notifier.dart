@@ -52,8 +52,8 @@ class WarrantySummary {
 
 enum ReceiptSortOption {
   newest('Tanggal Beli (Terbaru)', Icons.calendar_today_rounded),
-  expiringSoon('Garansi Segera Habis', Icons.hourglass_bottom_rounded),
   oldest('Tanggal Beli (Terlama)', Icons.history_rounded),
+  expiringSoon('Batas Garansi (Terdekat)', Icons.hourglass_bottom_rounded),
   alphabetical('Nama Barang (A - Z)', Icons.sort_by_alpha_rounded);
 
   final String label;
@@ -64,35 +64,88 @@ enum ReceiptSortOption {
 class SortOptionNotifier extends Notifier<ReceiptSortOption> {
   @override
   ReceiptSortOption build() => ReceiptSortOption.newest;
-  
+
   void select(ReceiptSortOption option) => state = option;
+
+  void reset() => state = ReceiptSortOption.newest;
 }
-final sortOptionProvider = NotifierProvider<SortOptionNotifier, ReceiptSortOption>(SortOptionNotifier.new);
+
+final sortOptionProvider =
+    NotifierProvider<SortOptionNotifier, ReceiptSortOption>(SortOptionNotifier.new);
 
 class SearchQueryNotifier extends Notifier<String> {
   @override
   String build() => '';
-  
+
   void update(String query) => state = query;
 }
-final searchQueryProvider = NotifierProvider<SearchQueryNotifier, String>(SearchQueryNotifier.new);
 
-class SelectedCategoryNotifier extends Notifier<Category?> {
+final searchQueryProvider =
+    NotifierProvider<SearchQueryNotifier, String>(SearchQueryNotifier.new);
+
+class SelectedCategoriesNotifier extends Notifier<Set<Category>> {
   @override
-  Category? build() => null;
-  
-  void select(Category? category) => state = category;
-}
-final selectedCategoryProvider = NotifierProvider<SelectedCategoryNotifier, Category?>(SelectedCategoryNotifier.new);
+  Set<Category> build() => const <Category>{};
 
-class WarrantyStatusFilterNotifier extends Notifier<WarrantyStatus?> {
+  void toggle(Category category) {
+    final next = Set<Category>.from(state);
+    if (!next.remove(category)) {
+      next.add(category);
+    }
+    state = Set.unmodifiable(next);
+  }
+
+  void setAll(Set<Category> categories) {
+    state = Set.unmodifiable(categories);
+  }
+
+  void clear() => state = const <Category>{};
+}
+
+final selectedCategoriesProvider =
+    NotifierProvider<SelectedCategoriesNotifier, Set<Category>>(
+  SelectedCategoriesNotifier.new,
+);
+
+class WarrantyStatusFiltersNotifier extends Notifier<Set<WarrantyStatus>> {
   @override
-  WarrantyStatus? build() => null;
+  Set<WarrantyStatus> build() => const <WarrantyStatus>{};
 
-  void select(WarrantyStatus? status) => state = status;
+  void toggle(WarrantyStatus status) {
+    final next = Set<WarrantyStatus>.from(state);
+    if (!next.remove(status)) {
+      next.add(status);
+    }
+    state = Set.unmodifiable(next);
+  }
+
+  /// Pintasan dari kartu ringkasan: aktifkan status tunggal atau reset jika diketuk ulang.
+  void toggleQuickFilter(WarrantyStatus status) {
+    if (state.length == 1 && state.contains(status)) {
+      state = const <WarrantyStatus>{};
+    } else {
+      state = Set.unmodifiable({status});
+    }
+  }
+
+  void setAll(Set<WarrantyStatus> statuses) {
+    state = Set.unmodifiable(statuses);
+  }
+
+  void clear() => state = const <WarrantyStatus>{};
 }
-final selectedStatusFilterProvider =
-    NotifierProvider<WarrantyStatusFilterNotifier, WarrantyStatus?>(WarrantyStatusFilterNotifier.new);
+
+final selectedStatusFiltersProvider =
+    NotifierProvider<WarrantyStatusFiltersNotifier, Set<WarrantyStatus>>(
+  WarrantyStatusFiltersNotifier.new,
+);
+
+/// Jumlah total checkbox filter aktif (kategori + status garansi) untuk badge ikon filter.
+final activeFilterCountProvider = Provider<int>((ref) {
+  final categories = ref.watch(selectedCategoriesProvider);
+  final statuses = ref.watch(selectedStatusFiltersProvider);
+  return categories.length + statuses.length;
+});
 
 final receiptListProvider = AsyncNotifierProvider<ReceiptListNotifier, List<Receipt>>(() {
   return ReceiptListNotifier();
@@ -107,17 +160,19 @@ final warrantySummaryProvider = Provider<WarrantySummary>((ref) {
 final filteredReceiptListProvider = Provider<AsyncValue<List<Receipt>>>((ref) {
   final receiptsState = ref.watch(receiptListProvider);
   final searchQuery = ref.watch(searchQueryProvider).trim().toLowerCase();
-  final selectedCategory = ref.watch(selectedCategoryProvider);
-  final selectedStatus = ref.watch(selectedStatusFilterProvider);
+  final selectedCategories = ref.watch(selectedCategoriesProvider);
+  final selectedStatuses = ref.watch(selectedStatusFiltersProvider);
   final sortOption = ref.watch(sortOptionProvider);
 
   return receiptsState.whenData((receipts) {
-    var filtered = receipts.where((receipt) {
+    final filtered = receipts.where((receipt) {
       final matchesQuery = searchQuery.isEmpty ||
           receipt.productName.toLowerCase().contains(searchQuery) ||
           receipt.storeName.toLowerCase().contains(searchQuery);
-      final matchesCategory = selectedCategory == null || receipt.category == selectedCategory;
-      final matchesStatus = selectedStatus == null || receipt.status == selectedStatus;
+      final matchesCategory =
+          selectedCategories.isEmpty || selectedCategories.contains(receipt.category);
+      final matchesStatus =
+          selectedStatuses.isEmpty || selectedStatuses.contains(receipt.status);
       return matchesQuery && matchesCategory && matchesStatus;
     }).toList();
 
@@ -151,8 +206,10 @@ class ReceiptListNotifier extends AsyncNotifier<List<Receipt>> {
     return await repository.getReceipts();
   }
 
-  Future<void> loadReceipts() async {
-    state = const AsyncValue.loading();
+  Future<void> loadReceipts({bool showLoading = true}) async {
+    if (showLoading || !state.hasValue) {
+      state = const AsyncValue.loading();
+    }
     state = await AsyncValue.guard(() => _fetchReceipts());
   }
 
@@ -161,7 +218,18 @@ class ReceiptListNotifier extends AsyncNotifier<List<Receipt>> {
       final repository = ref.read(receiptRepositoryProvider);
       await repository.deleteReceipt(id);
       await NotificationService().cancelNotification(id);
-      await loadReceipts(); // refresh list
+      if (!ref.mounted) return true;
+
+      if (state.hasValue) {
+        final updatedList =
+            state.value!.where((receipt) => receipt.id != id).toList();
+        state = AsyncValue.data(updatedList);
+      }
+
+      final refreshed = await AsyncValue.guard(() => _fetchReceipts());
+      if (ref.mounted && refreshed.hasValue) {
+        state = refreshed;
+      }
       return true;
     } catch (e, stack) {
       AppLogger.error('RECEIPT', 'Gagal deleteReceipt: $e', e, stack);

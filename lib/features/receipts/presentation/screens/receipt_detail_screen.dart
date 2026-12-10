@@ -39,14 +39,16 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    // Sinkronisasi data nota jika baru saja diedit
-    final receipt = ref.watch(receiptListProvider).maybeWhen(
-      data: (list) => list.firstWhere(
-        (r) => r.id == widget.receipt.id,
-        orElse: () => widget.receipt,
-      ),
-      orElse: () => widget.receipt,
-    );
+    // Sinkronisasi data nota jika baru saja diedit (hindari tabrakan jika id == null)
+    final receipt = widget.receipt.id == null
+        ? widget.receipt
+        : ref.watch(receiptListProvider).maybeWhen(
+              data: (list) => list.firstWhere(
+                (r) => r.id == widget.receipt.id,
+                orElse: () => widget.receipt,
+              ),
+              orElse: () => widget.receipt,
+            );
 
     final hasWarrantyCard = receipt.warrantyCardPath != null &&
         receipt.warrantyCardPath!.trim().isNotEmpty;
@@ -99,7 +101,12 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                         label: 'Batal hapus',
                         child: TextButton(
                           onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('Batal', style: TextStyle(color: Colors.grey)),
+                          child: Text(
+                            'Batal',
+                            style: TextStyle(
+                              color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                            ),
+                          ),
                         ),
                       ),
                       Semantics(
@@ -118,11 +125,21 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                   ),
                 );
 
-                if (confirm == true && receipt.id != null) {
-                  ref
+                if (confirm == true) {
+                  if (receipt.id == null) {
+                    if (context.mounted) {
+                      AppSnackBar.showWarning(
+                        context,
+                        'Nota belum tersinkronisasi (ID kosong) dan tidak dapat dihapus.',
+                      );
+                    }
+                    return;
+                  }
+                  final deleted = await ref
                       .read(receiptListProvider.notifier)
                       .deleteReceipt(receipt.id!);
-                  if (context.mounted) {
+                  if (!context.mounted) return;
+                  if (deleted) {
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
@@ -138,6 +155,11 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         duration: const Duration(seconds: 2),
                       ),
+                    );
+                  } else {
+                    AppSnackBar.showError(
+                      context,
+                      'Gagal menghapus nota. Periksa koneksi Anda.',
                     );
                   }
                 }
@@ -202,68 +224,71 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                             borderRadius: BorderRadius.circular(25),
                             border: Border.all(color: Colors.white24, width: 0.8),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              GestureDetector(
-                                onTap: () => setState(() => _selectedImageIndex = 0),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: activeIndex == 0 ? AppColors.primaryBlue : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.receipt_long_rounded,
-                                        size: 14,
-                                        color: activeIndex == 0 ? Colors.white : Colors.white70,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Foto Nota',
-                                        style: TextStyle(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                GestureDetector(
+                                  onTap: () => setState(() => _selectedImageIndex = 0),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: activeIndex == 0 ? AppColors.primaryBlue : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.receipt_long_rounded,
+                                          size: 14,
                                           color: activeIndex == 0 ? Colors.white : Colors.white70,
-                                          fontSize: 12,
-                                          fontWeight: activeIndex == 0 ? FontWeight.bold : FontWeight.normal,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Foto Nota',
+                                          style: TextStyle(
+                                            color: activeIndex == 0 ? Colors.white : Colors.white70,
+                                            fontSize: 12,
+                                            fontWeight: activeIndex == 0 ? FontWeight.bold : FontWeight.normal,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                              GestureDetector(
-                                onTap: () => setState(() => _selectedImageIndex = 1),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: activeIndex == 1 ? AppColors.primaryBlue : Colors.transparent,
-                                    borderRadius: BorderRadius.circular(20),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.verified_user_rounded,
-                                        size: 14,
-                                        color: activeIndex == 1 ? Colors.white : Colors.white70,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Text(
-                                        'Kartu Garansi',
-                                        style: TextStyle(
+                                GestureDetector(
+                                  onTap: () => setState(() => _selectedImageIndex = 1),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                    decoration: BoxDecoration(
+                                      color: activeIndex == 1 ? AppColors.primaryBlue : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(20),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.verified_user_rounded,
+                                          size: 14,
                                           color: activeIndex == 1 ? Colors.white : Colors.white70,
-                                          fontSize: 12,
-                                          fontWeight: activeIndex == 1 ? FontWeight.bold : FontWeight.normal,
                                         ),
-                                      ),
-                                    ],
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Kartu Garansi',
+                                          style: TextStyle(
+                                            color: activeIndex == 1 ? Colors.white : Colors.white70,
+                                            fontSize: 12,
+                                            fontWeight: activeIndex == 1 ? FontWeight.bold : FontWeight.normal,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -282,6 +307,7 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                         child: IconButton(
                           icon: const Icon(Icons.download, color: Colors.white),
                           onPressed: () async {
+                            File? tempFile;
                             try {
                               if (currentImagePath.trim().isEmpty) {
                                 throw Exception('Path foto tidak tersedia.');
@@ -304,7 +330,7 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                                   await for (final chunk in response) {
                                     bytesBuilder.add(chunk);
                                   }
-                                  final tempFile = File(
+                                  tempFile = File(
                                     '${Directory.systemTemp.path}/simpannota_${DateTime.now().millisecondsSinceEpoch}.jpg',
                                   );
                                   await tempFile.writeAsBytes(bytesBuilder.takeBytes());
@@ -321,8 +347,11 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                               }
 
                               final hasAccess = await Gal.hasAccess();
-                              if (!hasAccess) {
-                                await Gal.requestAccess();
+                              final granted = hasAccess || await Gal.requestAccess();
+                              if (!granted) {
+                                throw Exception(
+                                  'Izin akses galeri ditolak. Aktifkan izin foto/penyimpanan di Pengaturan.',
+                                );
                               }
 
                               await Gal.putImage(pathToSave);
@@ -334,9 +363,11 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                                       children: [
                                         const Icon(Icons.check_circle, color: Colors.white),
                                         const SizedBox(width: 8),
-                                        Text(isCurrentWarrantyCard
-                                            ? 'Foto kartu garansi berhasil disimpan ke Galeri!'
-                                            : 'Foto nota berhasil disimpan ke Galeri!'),
+                                        Expanded(
+                                          child: Text(isCurrentWarrantyCard
+                                              ? 'Foto kartu garansi berhasil disimpan ke Galeri!'
+                                              : 'Foto nota berhasil disimpan ke Galeri!'),
+                                        ),
                                       ],
                                     ),
                                     backgroundColor: Colors.green.shade600,
@@ -363,6 +394,12 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                                     duration: const Duration(seconds: 3),
                                   ),
                                 );
+                              }
+                            } finally {
+                              if (tempFile != null && await tempFile.exists()) {
+                                try {
+                                  await tempFile.delete();
+                                } catch (_) {}
                               }
                             }
                           },
@@ -648,7 +685,12 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
   Future<void> _sendTelegramReminder(BuildContext context, Receipt receipt) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final profileRepo = ref.read(profileRepositoryProvider);
-    final profile = await profileRepo.fetchProfile();
+    var profile = profileRepo.getCurrentProfile();
+    try {
+      profile = await profileRepo.fetchProfile();
+    } catch (e, stack) {
+      AppLogger.warning('PROFILE', 'Fallback ke profil lokal saat kirim Telegram: $e', e, stack);
+    }
     final userName = profile.displayName;
     final chatId = profile.telegramChatId?.trim();
     final botToken = (profile.telegramBotToken != null && profile.telegramBotToken!.trim().isNotEmpty)
@@ -727,32 +769,36 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
     // Kasus 2: Chat ID ada, dan Bot Token tersedia -> Kirim 100% Otomatis!
     if (botToken.isNotEmpty) {
       if (!context.mounted) return;
+      BuildContext? progressDialogContext;
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (dialogCtx) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          content: Row(
-            children: [
-              const SizedBox(
-                width: 24,
-                height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Text(
-                  'Mengirim pengingat otomatis ke Telegram...',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: isDark ? Colors.white : AppColors.textDark,
+        builder: (dialogCtx) {
+          progressDialogContext = dialogCtx;
+          return AlertDialog(
+            backgroundColor: isDark ? const Color(0xFF1E293B) : AppColors.surface,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            content: Row(
+              children: [
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    'Mengirim pengingat otomatis ke Telegram...',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isDark ? Colors.white : AppColors.textDark,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-        ),
+              ],
+            ),
+          );
+        },
       );
 
       final result = await TelegramService.sendAutomatedMessage(
@@ -761,8 +807,10 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
         botToken: botToken,
       );
 
-      if (context.mounted) {
-        Navigator.pop(context); // Tutup progress dialog
+      if (progressDialogContext != null && progressDialogContext!.mounted) {
+        Navigator.of(progressDialogContext!).pop();
+      } else if (context.mounted) {
+        Navigator.of(context).maybePop();
       }
 
       if (result.isSuccess) {
@@ -984,198 +1032,69 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
     );
   }
 
+  Future<void> _openExternalUrlSafe(BuildContext context, Uri uri) async {
+    try {
+      if (await canLaunchUrl(uri)) {
+        final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (ok) return;
+      }
+    } catch (_) {}
+    if (context.mounted) {
+      AppSnackBar.showWarning(
+        context,
+        'Tidak dapat membuka tautan eksternal di perangkat ini.',
+      );
+    }
+  }
+
   void _promptInputBotToken(
     BuildContext context,
     String chatId,
     String message,
     String productName,
   ) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tokenController = TextEditingController();
-    bool isSaving = false;
-    String? localError;
-
     showDialog(
       context: context,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          backgroundColor: isDark ? const Color(0xFF1E293B) : AppColors.surface,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF0F2B48) : const Color(0xFFE0F2FE),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(Icons.smart_toy_outlined, color: Color(0xFF0088CC), size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  'Masukkan Bot Token',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : AppColors.textDark,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Dapatkan token bot dari @BotFather di Telegram (kirim /newbot lalu salin HTTP API Token yang diberikan).',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFFCBD5E1) : AppColors.textGrey,
-                    height: 1.4,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                InkWell(
-                  onTap: () async {
-                    final uri = Uri.parse('https://t.me/BotFather');
-                    if (await canLaunchUrl(uri)) {
-                      await launchUrl(uri, mode: LaunchMode.externalApplication);
-                    }
-                  },
-                  child: Row(
-                    children: [
-                      Icon(Icons.open_in_new, size: 14, color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7)),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Buka @BotFather di Telegram',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                          decoration: TextDecoration.underline,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: tokenController,
-                  enabled: !isSaving,
-                  style: TextStyle(color: isDark ? Colors.white : AppColors.textDark, fontSize: 13),
-                  decoration: InputDecoration(
-                    hintText: 'Contoh: 123456789:ABCdefGhIJKlmNo...',
-                    hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    prefixIcon: const Icon(Icons.key_rounded, color: Color(0xFF0088CC)),
-                    filled: true,
-                    fillColor: isDark ? const Color(0xFF0F172A) : AppColors.background,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: isDark ? const Color(0xFF334155) : AppColors.cardBorder),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(color: isDark ? const Color(0xFF334155) : AppColors.cardBorder),
-                    ),
-                    focusedBorder: const OutlineInputBorder(
-                      borderRadius: BorderRadius.all(Radius.circular(12)),
-                      borderSide: BorderSide(color: Color(0xFF0088CC), width: 1.5),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  ),
-                ),
-                if (localError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8),
-                    child: Text(
-                      localError!,
-                      style: TextStyle(color: Colors.red.shade400, fontSize: 12),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          actions: [
-            TextButton(
-              onPressed: isSaving ? null : () => Navigator.pop(dialogCtx),
-              child: Text(
-                'Batal',
-                style: TextStyle(color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey),
-              ),
-            ),
-            ElevatedButton(
-              onPressed: isSaving
-                  ? null
-                  : () async {
-                      final token = tokenController.text.trim();
-                      if (token.isEmpty) {
-                        setDialogState(() => localError = 'Token tidak boleh kosong.');
-                        return;
-                      }
-                      setDialogState(() {
-                        isSaving = true;
-                        localError = null;
-                      });
-                      try {
-                        final currentProfile = ref.read(profileRepositoryProvider).getCurrentProfile();
-                        await ref.read(profileRepositoryProvider).updateProfile(
-                              displayName: currentProfile.displayName,
-                              phone: currentProfile.phone,
-                              telegramChatId: chatId,
-                              telegramBotToken: token,
-                            );
-                        if (dialogCtx.mounted) {
-                          Navigator.pop(dialogCtx);
-                        }
-                        if (context.mounted) {
-                          AppSnackBar.showSuccess(
-                            context,
-                            'Bot Token tersimpan! Mengirim pesan otomatis...',
-                          );
-                          // Langsung kirim pesan otomatis
-                          final result = await TelegramService.sendAutomatedMessage(
-                            chatId: chatId,
-                            message: message,
-                            botToken: token,
-                          );
-                          if (result.isSuccess && context.mounted) {
-                            AppSnackBar.showSuccess(
-                              context,
-                              'Pengingat garansi otomatis berhasil terkirim langsung ke akun Telegram Anda!',
-                            );
-                          } else if (result.status == TelegramSendStatus.userNotStarted && context.mounted) {
-                            AppSnackBar.showInfo(
-                              context,
-                              'Buka bot Anda di Telegram lalu klik Mulai/Start sekali saja agar pesan dapat masuk.',
-                            );
-                          }
-                        }
-                      } catch (e) {
-                        setDialogState(() {
-                          isSaving = false;
-                          localError = 'Gagal menyimpan: $e';
-                        });
-                      }
-                    },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFF0088CC),
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: isSaving
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-                    )
-                  : const Text('Simpan & Kirim'),
-            ),
-          ],
+      barrierDismissible: false,
+      builder: (_) => _BotTokenDialog(
+        onOpenBotFather: () => _openExternalUrlSafe(
+          context,
+          Uri.parse('https://t.me/BotFather'),
         ),
+        onSubmitToken: (token) async {
+          final currentProfile =
+              ref.read(profileRepositoryProvider).getCurrentProfile();
+          await ref.read(profileRepositoryProvider).updateProfile(
+                displayName: currentProfile.displayName,
+                phone: currentProfile.phone,
+                telegramChatId: chatId,
+                telegramBotToken: token,
+              );
+          if (!context.mounted) return;
+          AppSnackBar.showSuccess(
+            context,
+            'Bot Token tersimpan! Mengirim pesan otomatis...',
+          );
+          final result = await TelegramService.sendAutomatedMessage(
+            chatId: chatId,
+            message: message,
+            botToken: token,
+          );
+          if (!context.mounted) return;
+          if (result.isSuccess) {
+            AppSnackBar.showSuccess(
+              context,
+              'Pengingat garansi otomatis berhasil terkirim langsung ke akun Telegram Anda!',
+            );
+          } else if (result.status == TelegramSendStatus.userNotStarted) {
+            AppSnackBar.showInfo(
+              context,
+              'Buka bot Anda di Telegram lalu klik Mulai/Start sekali saja agar pesan dapat masuk.',
+            );
+          } else {
+            AppSnackBar.showError(context, result.message);
+          }
+        },
       ),
     );
   }
@@ -1187,7 +1106,12 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
   ) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tgSchemeUri = Uri.parse('tg://resolve');
-    final isInstalled = await canLaunchUrl(tgSchemeUri);
+    bool isInstalled = false;
+    try {
+      isInstalled = await canLaunchUrl(tgSchemeUri);
+    } catch (_) {
+      isInstalled = false;
+    }
 
     if (!isInstalled) {
       if (!context.mounted) return;
@@ -1231,12 +1155,10 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
             ElevatedButton.icon(
               onPressed: () async {
                 Navigator.pop(dialogCtx);
-                final playStoreUri = Uri.parse(
-                  'https://play.google.com/store/apps/details?id=org.telegram.messenger',
+                await _openExternalUrlSafe(
+                  context,
+                  Uri.parse('https://play.google.com/store/apps/details?id=org.telegram.messenger'),
                 );
-                if (await canLaunchUrl(playStoreUri)) {
-                  await launchUrl(playStoreUri, mode: LaunchMode.externalApplication);
-                }
               },
               icon: const Icon(Icons.download_rounded, size: 18),
               label: const Text('Download Telegram'),
@@ -1262,8 +1184,13 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
       AppLogger.info('TELEGRAM', 'Membuka aplikasi Telegram untuk pesan pengingat: $productName');
       if (await canLaunchUrl(tgMsgUri)) {
         await launchUrl(tgMsgUri, mode: LaunchMode.externalApplication);
-      } else {
+      } else if (await canLaunchUrl(tgWebUri)) {
         await launchUrl(tgWebUri, mode: LaunchMode.externalApplication);
+      } else if (context.mounted) {
+        AppSnackBar.showWarning(
+          context,
+          'Tidak ditemukan aplikasi untuk membuka tautan Telegram.',
+        );
       }
     } catch (e, stack) {
       AppLogger.error('TELEGRAM', 'Gagal meluncurkan Telegram: $e', e, stack);
@@ -1351,6 +1278,186 @@ class _ReceiptDetailScreenState extends ConsumerState<ReceiptDetailScreen> {
                 color: isDark ? Colors.white : AppColors.textDark,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BotTokenDialog extends StatefulWidget {
+  final VoidCallback onOpenBotFather;
+  final Future<void> Function(String token) onSubmitToken;
+
+  const _BotTokenDialog({
+    required this.onOpenBotFather,
+    required this.onSubmitToken,
+  });
+
+  @override
+  State<_BotTokenDialog> createState() => _BotTokenDialogState();
+}
+
+class _BotTokenDialogState extends State<_BotTokenDialog> {
+  final TextEditingController _tokenController = TextEditingController();
+  bool _isSaving = false;
+  String? _localError;
+
+  @override
+  void dispose() {
+    _tokenController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSaving) return;
+    final token = _tokenController.text.trim();
+    if (token.isEmpty) {
+      setState(() => _localError = 'Token tidak boleh kosong.');
+      return;
+    }
+    setState(() {
+      _isSaving = true;
+      _localError = null;
+    });
+    try {
+      await widget.onSubmitToken(token);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSaving = false;
+          _localError = 'Gagal menyimpan: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return PopScope(
+      canPop: !_isSaving,
+      child: AlertDialog(
+        backgroundColor: isDark ? const Color(0xFF1E293B) : AppColors.surface,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF0F2B48) : const Color(0xFFE0F2FE),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(Icons.smart_toy_outlined, color: Color(0xFF0088CC), size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Masukkan Bot Token',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: isDark ? Colors.white : AppColors.textDark,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Dapatkan token bot dari @BotFather di Telegram (kirim /newbot lalu salin HTTP API Token yang diberikan).',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: isDark ? const Color(0xFFCBD5E1) : AppColors.textGrey,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              InkWell(
+                onTap: widget.onOpenBotFather,
+                child: Row(
+                  children: [
+                    Icon(Icons.open_in_new, size: 14, color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7)),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Buka @BotFather di Telegram',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _tokenController,
+                enabled: !_isSaving,
+                style: TextStyle(color: isDark ? Colors.white : AppColors.textDark, fontSize: 13),
+                decoration: InputDecoration(
+                  hintText: 'Contoh: 123456789:ABCdefGhIJKlmNo...',
+                  hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 12),
+                  prefixIcon: const Icon(Icons.key_rounded, color: Color(0xFF0088CC)),
+                  filled: true,
+                  fillColor: isDark ? const Color(0xFF0F172A) : AppColors.background,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: isDark ? const Color(0xFF334155) : AppColors.cardBorder),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: isDark ? const Color(0xFF334155) : AppColors.cardBorder),
+                  ),
+                  focusedBorder: const OutlineInputBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(12)),
+                    borderSide: BorderSide(color: Color(0xFF0088CC), width: 1.5),
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                ),
+              ),
+              if (_localError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    _localError!,
+                    style: TextStyle(color: Colors.red.shade400, fontSize: 12),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        actions: [
+          TextButton(
+            onPressed: _isSaving ? null : () => Navigator.pop(context),
+            child: Text(
+              'Batal',
+              style: TextStyle(color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: _isSaving ? null : _submit,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF0088CC),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            ),
+            child: _isSaving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                  )
+                : const Text('Simpan & Kirim'),
           ),
         ],
       ),

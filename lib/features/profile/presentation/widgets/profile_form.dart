@@ -110,10 +110,12 @@ class ProfileForm extends StatefulWidget {
                         Navigator.pop(dialogCtx);
                       }
                     } catch (e) {
-                      setDialogState(() {
-                        isSaving = false;
-                        dialogError = 'Gagal menyimpan: $e';
-                      });
+                      if (dialogCtx.mounted) {
+                        setDialogState(() {
+                          isSaving = false;
+                          dialogError = 'Gagal menyimpan: $e';
+                        });
+                      }
                     }
                   },
                 ),
@@ -161,6 +163,7 @@ class _ProfileFormState extends State<ProfileForm> {
   }
 
   void _handleSubmit() {
+    if (widget.isLoading) return;
     final name = _nameController.text.trim();
     final nameError = ProfileValidator.validateDisplayName(name);
     if (nameError != null) {
@@ -195,6 +198,26 @@ class _ProfileFormState extends State<ProfileForm> {
     ));
   }
 
+  Future<void> _openExternalLink(String url) async {
+    final uri = Uri.parse(url);
+    try {
+      final canOpen = await canLaunchUrl(uri);
+      if (canOpen) {
+        final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (launched) return;
+      }
+    } catch (_) {}
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Tidak dapat membuka tautan eksternal di perangkat ini.'),
+          backgroundColor: Colors.orange.shade800,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -203,6 +226,7 @@ class _ProfileFormState extends State<ProfileForm> {
     final labelColor = isDark ? const Color(0xFFE2E8F0) : AppColors.textDark;
     final fieldFillColor = isDark ? const Color(0xFF0F172A) : AppColors.background;
     final fieldBorderColor = isDark ? const Color(0xFF334155) : AppColors.cardBorder;
+    final hintColor = isDark ? AppColors.textMuted : AppColors.textGrey;
     final textStyle = TextStyle(color: isDark ? Colors.white : AppColors.textDark, fontSize: 14);
 
     return Column(
@@ -223,7 +247,7 @@ class _ProfileFormState extends State<ProfileForm> {
             style: textStyle,
             decoration: InputDecoration(
               hintText: 'Nama lengkap Anda',
-              hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+              hintStyle: TextStyle(color: hintColor, fontSize: 13),
               prefixIcon: Icon(
                 Icons.person_outline,
                 color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
@@ -265,7 +289,7 @@ class _ProfileFormState extends State<ProfileForm> {
             style: textStyle,
             decoration: InputDecoration(
               hintText: '81234567890',
-              hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+              hintStyle: TextStyle(color: hintColor, fontSize: 13),
               prefixIcon: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
@@ -324,7 +348,7 @@ class _ProfileFormState extends State<ProfileForm> {
             style: textStyle,
             decoration: InputDecoration(
               hintText: 'Contoh: 123456789',
-              hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+              hintStyle: TextStyle(color: hintColor, fontSize: 13),
               prefixIcon: const Icon(Icons.send_rounded, color: Color(0xFF0088CC)),
               filled: true,
               fillColor: fieldFillColor,
@@ -397,12 +421,7 @@ class _ProfileFormState extends State<ProfileForm> {
                     button: true,
                     label: 'Buka bot userinfobot di Telegram',
                     child: InkWell(
-                      onTap: () async {
-                        final uri = Uri.parse('https://t.me/userinfobot');
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri, mode: LaunchMode.externalApplication);
-                        }
-                      },
+                      onTap: () => _openExternalLink('https://t.me/userinfobot'),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -412,13 +431,16 @@ class _ProfileFormState extends State<ProfileForm> {
                             color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            'Buka @userinfobot',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                              decoration: TextDecoration.underline,
+                          Flexible(
+                            child: Text(
+                              'Buka @userinfobot',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                                decoration: TextDecoration.underline,
+                              ),
                             ),
                           ),
                         ],
@@ -429,12 +451,7 @@ class _ProfileFormState extends State<ProfileForm> {
                     button: true,
                     label: 'Buka bot BotFather di Telegram',
                     child: InkWell(
-                      onTap: () async {
-                        final uri = Uri.parse('https://t.me/BotFather');
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri, mode: LaunchMode.externalApplication);
-                        }
-                      },
+                      onTap: () => _openExternalLink('https://t.me/BotFather'),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -444,13 +461,16 @@ class _ProfileFormState extends State<ProfileForm> {
                             color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
                           ),
                           const SizedBox(width: 4),
-                          Text(
-                            'Buka @BotFather',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.bold,
-                              color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
-                              decoration: TextDecoration.underline,
+                          Flexible(
+                            child: Text(
+                              'Buka @BotFather',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                                decoration: TextDecoration.underline,
+                              ),
                             ),
                           ),
                         ],
@@ -461,14 +481,9 @@ class _ProfileFormState extends State<ProfileForm> {
                     button: true,
                     label: 'Tautan unduh aplikasi Telegram di Google Play Store',
                     child: InkWell(
-                      onTap: () async {
-                        final uri = Uri.parse(
-                          'https://play.google.com/store/apps/details?id=org.telegram.messenger',
-                        );
-                        if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri, mode: LaunchMode.externalApplication);
-                        }
-                      },
+                      onTap: () => _openExternalLink(
+                        'https://play.google.com/store/apps/details?id=org.telegram.messenger',
+                      ),
                       child: Text(
                         'Download Telegram',
                         style: TextStyle(
@@ -491,10 +506,13 @@ class _ProfileFormState extends State<ProfileForm> {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Telegram Bot Token (Kirim Otomatis)',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor),
+            Expanded(
+              child: Text(
+                'Telegram Bot Token (Kirim Otomatis)',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor),
+              ),
             ),
+            const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
@@ -522,7 +540,7 @@ class _ProfileFormState extends State<ProfileForm> {
             style: textStyle,
             decoration: InputDecoration(
               hintText: 'Contoh: 123456789:ABCdefGhIJKlmNo...',
-              hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 13),
+              hintStyle: TextStyle(color: hintColor, fontSize: 13),
               prefixIcon: Icon(
                 Icons.smart_toy_outlined,
                 color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0088CC),
@@ -560,38 +578,49 @@ class _ProfileFormState extends State<ProfileForm> {
             padding: const EdgeInsets.only(top: 10),
             child: Text(
               activeError,
-              style: TextStyle(color: Colors.red.shade700, fontSize: 12),
+              style: TextStyle(
+                color: isDark ? Colors.red.shade300 : Colors.red.shade700,
+                fontSize: 12,
+              ),
             ),
           ),
         const SizedBox(height: 20),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            if (widget.onCancel != null)
-              TextButton(
-                onPressed: widget.isLoading ? null : widget.onCancel,
-                child: const Text(
-                  'Batal',
-                  style: TextStyle(color: AppColors.textGrey, fontWeight: FontWeight.w600),
+        Align(
+          alignment: Alignment.centerRight,
+          child: Wrap(
+            alignment: WrapAlignment.end,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (widget.onCancel != null)
+                TextButton(
+                  onPressed: widget.isLoading ? null : widget.onCancel,
+                  child: Text(
+                    'Batal',
+                    style: TextStyle(
+                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
                 ),
+              ElevatedButton(
+                onPressed: widget.isLoading ? null : _handleSubmit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryBlue,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: widget.isLoading
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : const Text('Simpan'),
               ),
-            const SizedBox(width: 8),
-            ElevatedButton(
-              onPressed: widget.isLoading ? null : _handleSubmit,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryBlue,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              child: widget.isLoading
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                    )
-                  : const Text('Simpan'),
-            ),
-          ],
+            ],
+          ),
         ),
       ],
     );

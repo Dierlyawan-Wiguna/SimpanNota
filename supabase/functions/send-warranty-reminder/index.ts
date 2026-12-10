@@ -20,8 +20,19 @@ interface ReceiptItem {
   store_name: string;
   purchase_date: string;
   warranty_months: number;
+  warranty_days?: number | null;
   user_id: string;
   profiles?: Profile | null;
+}
+
+function escapeMarkdown(input: string): string {
+  return input.replace(/([_*`[])/g, "\\$1");
+}
+
+function maskChatId(chatId: string): string {
+  const digits = chatId.replace("-", "");
+  const suffix = digits.length > 3 ? digits.slice(-3) : digits;
+  return `***${suffix}`;
 }
 
 serve(async (req) => {
@@ -38,7 +49,7 @@ serve(async (req) => {
     // Ambil semua nota aktif beserta relasi data profil pemiliknya
     const { data: receipts, error } = await supabase
       .from("receipts")
-      .select("id, product_name, category, store_name, purchase_date, warranty_months, user_id, profiles(telegram_chat_id, name)")
+      .select("id, product_name, category, store_name, purchase_date, warranty_months, warranty_days, user_id, profiles(telegram_chat_id, name)")
       .returns<ReceiptItem[]>();
 
     if (error) {
@@ -61,9 +72,12 @@ serve(async (req) => {
         continue;
       }
 
+      const warrantyMonths = item.warranty_months ?? 0;
+      const warrantyDays = item.warranty_days ?? 0;
       const purchaseDate = new Date(item.purchase_date);
       const expirationDate = new Date(purchaseDate);
-      expirationDate.setMonth(expirationDate.getMonth() + item.warranty_months);
+      expirationDate.setMonth(expirationDate.getMonth() + warrantyMonths);
+      expirationDate.setDate(expirationDate.getDate() + warrantyDays);
       expirationDate.setHours(0, 0, 0, 0);
 
       const diffTime = expirationDate.getTime() - today.getTime();
@@ -71,19 +85,27 @@ serve(async (req) => {
 
       // Kirim hanya pada H-30 dan H-7
       if (daysLeft === 30 || daysLeft === 7) {
-        const userName = item.profiles?.name || "Pengguna SimpanNota";
+        const userName = escapeMarkdown(item.profiles?.name || "Pengguna SimpanNota");
+        const safeProductName = escapeMarkdown(item.product_name);
+        const safeStoreName = escapeMarkdown(item.store_name);
         const reminderTag = daysLeft === 30 ? "H-30" : "H-7";
+        const durationLabel =
+          warrantyMonths > 0 && warrantyDays > 0
+            ? `${warrantyMonths} Bulan ${warrantyDays} Hari`
+            : warrantyMonths > 0
+            ? `${warrantyMonths} Bulan`
+            : `${warrantyDays} Hari`;
 
         const message = `🔔 *PENGINGAT MASA GARANSI SIMPANNOTA (${reminderTag})*
 
 Halo *${userName}*,
 Masa garansi barang Anda akan segera berakhir dalam *${daysLeft} hari* lagi:
 
-📦 *Barang:* ${item.product_name}
-🏪 *Toko:* ${item.store_name}
+📦 *Barang:* ${safeProductName}
+🏪 *Toko:* ${safeStoreName}
 🏷️ *Kategori:* ${item.category}
 📅 *Tanggal Beli:* ${item.purchase_date}
-⏳ *Durasi Garansi:* ${item.warranty_months} Bulan
+⏳ *Durasi Garansi:* ${durationLabel}
 🛑 *Jatuh Tempo:* ${expirationDate.toISOString().split("T")[0]}
 
 _Silakan cek kondisi barang Anda. Segera lakukan klaim garansi sebelum tanggal jatuh tempo jika terdapat kendala atau kerusakan._`;
@@ -100,12 +122,25 @@ _Silakan cek kondisi barang Anda. Segera lakukan klaim garansi sebelum tanggal j
           }),
         });
 
-        const resJson = await res.json();
-        if (resJson.ok) {
+        const rawText = await res.text();
+        let resJson: { ok?: boolean; description?: string } = {};
+        try {
+          resJson = JSON.parse(rawText);
+        } catch {
+          resJson = { ok: false, description: `HTTP ${res.status}` };
+        }
+
+        const masked = maskChatId(chatId);
+        if (res.ok && resJson.ok) {
           sentCount++;
-          results.push({ receiptId: item.id, chatId, status: "sent", daysLeft });
+          results.push({ receiptId: item.id, chatId: masked, status: "sent", daysLeft });
         } else {
-          results.push({ receiptId: item.id, chatId, status: "failed", error: resJson.description });
+          results.push({
+            receiptId: item.id,
+            chatId: masked,
+            status: "failed",
+            error: resJson.description || `HTTP ${res.status}`,
+          });
         }
       } else {
         skippedCount++;

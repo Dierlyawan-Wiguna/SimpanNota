@@ -163,6 +163,60 @@ void main() {
         ),
       );
     });
+
+    test('isValidConfig returns false for .env.example placeholder host', () {
+      expect(
+        SupabaseConstants.isValidConfig(
+          'https://your-project-id.supabase.co',
+          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.example',
+        ),
+        isFalse,
+      );
+    });
+
+    test('parseDotEnv parses comments, quotes, and equals signs inside values', () {
+      final parsed = SupabaseConstants.parseDotEnv('''
+# Comment line
+SUPABASE_URL="https://demo-project.supabase.co"
+export SUPABASE_ANON_KEY='sb_publishable_abc==123'
+TELEGRAM_BOT_TOKEN=987654:XYZ
+''');
+
+      expect(parsed['SUPABASE_URL'], 'https://demo-project.supabase.co');
+      expect(parsed['SUPABASE_ANON_KEY'], 'sb_publishable_abc==123');
+      expect(parsed['TELEGRAM_BOT_TOKEN'], '987654:XYZ');
+    });
+
+    test('loadFromAssetIfNeeded populates runtime config from .env asset', () async {
+      addTearDown(SupabaseConstants.resetRuntimeEnvForTest);
+
+      await SupabaseConstants.loadFromAssetIfNeeded(
+        assetLoader: (_) async => '''
+SUPABASE_URL=https://runtime-project.supabase.co
+SUPABASE_ANON_KEY=sb_publishable_runtime_key
+TELEGRAM_BOT_TOKEN=111222:RUNTIME_TOKEN
+''',
+      );
+
+      expect(
+        SupabaseConstants.supabaseUrl,
+        'https://runtime-project.supabase.co',
+      );
+      expect(SupabaseConstants.supabaseAnonKey, 'sb_publishable_runtime_key');
+      expect(SupabaseConstants.telegramBotToken, '111222:RUNTIME_TOKEN');
+      expect(SupabaseConstants.isConfigured, isTrue);
+      expect(SupabaseConstants.isTelegramBotConfigured, isTrue);
+    });
+
+    test('loadFromAssetIfNeeded handles missing .env gracefully', () async {
+      addTearDown(SupabaseConstants.resetRuntimeEnvForTest);
+
+      await SupabaseConstants.loadFromAssetIfNeeded(
+        assetLoader: (_) async => throw Exception('Asset not found'),
+      );
+
+      expect(SupabaseConstants.isConfigured, isFalse);
+    });
   });
 
   group('Category Sorting and Enum Index Tests', () {

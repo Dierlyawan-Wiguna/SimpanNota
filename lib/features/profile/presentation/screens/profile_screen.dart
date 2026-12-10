@@ -26,6 +26,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   UserProfile _profile = UserProfile.guest();
   String? _localAvatarPath;
+  bool _isUpdatingAvatar = false;
+  bool _isSigningOut = false;
 
   @override
   void initState() {
@@ -62,166 +64,197 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   /// Task 4: Pilih Foto Profil Asli (Kamera atau Galeri)
   Future<void> _pickAvatarImage() async {
-    final picker = ImagePicker();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final source = await showModalBottomSheet<ImageSource>(
-      context: context,
-      backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              Text(
-                'Ubah Foto Profil',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : AppColors.textDark,
-                ),
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
+    if (_isUpdatingAvatar) return;
+    _isUpdatingAvatar = true;
+    try {
+      final picker = ImagePicker();
+      final isDark = Theme.of(context).brightness == Brightness.dark;
+      final source = await showModalBottomSheet<ImageSource>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (ctx) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(bottom: 16),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF334155) : AppColors.lightBlue,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.camera_alt_rounded,
-                    color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                    color: isDark ? AppColors.darkBorder : Colors.grey.shade300,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
-                title: Text(
-                  'Ambil dari Kamera',
+                Text(
+                  'Ubah Foto Profil',
                   style: TextStyle(
-                    fontWeight: FontWeight.w600,
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
                     color: isDark ? Colors.white : AppColors.textDark,
                   ),
                 ),
-                subtitle: Text(
-                  'Gunakan kamera ponsel untuk swafoto langsung',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
-                  ),
-                ),
-                onTap: () => Navigator.pop(ctx, ImageSource.camera),
-              ),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF334155) : AppColors.lightBlue,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Icon(
-                    Icons.photo_library_rounded,
-                    color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
-                  ),
-                ),
-                title: Text(
-                  'Pilih dari Galeri',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    color: isDark ? Colors.white : AppColors.textDark,
-                  ),
-                ),
-                subtitle: Text(
-                  'Pilih foto yang sudah ada di penyimpanan ponsel',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
-                  ),
-                ),
-                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
-              ),
-              if (_getAvatarUrl() != null)
+                const SizedBox(height: 16),
                 ListTile(
                   leading: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF450A0A) : Colors.red.shade50,
+                      color: isDark ? const Color(0xFF334155) : AppColors.lightBlue,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
-                      Icons.delete_outline_rounded,
-                      color: isDark ? const Color(0xFFFCA5A5) : Colors.red,
+                      Icons.camera_alt_rounded,
+                      color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
                     ),
                   ),
                   title: Text(
-                    'Hapus Foto Profil',
+                    'Ambil dari Kamera',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,
-                      color: isDark ? const Color(0xFFFCA5A5) : Colors.red,
+                      color: isDark ? Colors.white : AppColors.textDark,
                     ),
                   ),
                   subtitle: Text(
-                    'Gunakan inisial nama sebagai avatar bawaan',
+                    'Gunakan kamera ponsel untuk swafoto langsung',
                     style: TextStyle(
                       fontSize: 12,
                       color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                     ),
                   ),
-                  onTap: () async {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _localAvatarPath = null;
-                    });
-                    await ref
-                        .read(profileRepositoryProvider)
-                        .updateAvatar(null);
-                    _loadUserData();
-                  },
+                  onTap: () => Navigator.pop(ctx, ImageSource.camera),
                 ),
-            ],
+                ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF334155) : AppColors.lightBlue,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(
+                      Icons.photo_library_rounded,
+                      color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                    ),
+                  ),
+                  title: Text(
+                    'Pilih dari Galeri',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white : AppColors.textDark,
+                    ),
+                  ),
+                  subtitle: Text(
+                    'Pilih foto yang sudah ada di penyimpanan ponsel',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+                ),
+                if (_getAvatarUrl() != null)
+                  ListTile(
+                    leading: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF450A0A) : Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.delete_outline_rounded,
+                        color: isDark ? const Color(0xFFFCA5A5) : Colors.red,
+                      ),
+                    ),
+                    title: Text(
+                      'Hapus Foto Profil',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: isDark ? const Color(0xFFFCA5A5) : Colors.red,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Gunakan inisial nama sebagai avatar bawaan',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                      ),
+                    ),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      if (!mounted) return;
+                      setState(() {
+                        _localAvatarPath = null;
+                      });
+                      try {
+                        await ref
+                            .read(profileRepositoryProvider)
+                            .updateAvatar(null);
+                        if (!mounted) return;
+                        _loadUserData();
+                        AppSnackBar.showSuccess(
+                          context,
+                          'Foto profil berhasil dihapus.',
+                        );
+                      } catch (e) {
+                        if (mounted) {
+                          AppSnackBar.showError(context, 'Gagal menghapus foto profil: $e');
+                        }
+                      }
+                    },
+                  ),
+              ],
+            ),
           ),
         ),
-      ),
-    );
+      );
 
-    if (source != null) {
-      try {
-        final picked = await picker.pickImage(
-          source: source,
-          maxWidth: 600,
-          maxHeight: 600,
-          imageQuality: 85,
-        );
-        if (picked != null) {
-          setState(() {
-            _localAvatarPath = picked.path;
-          });
+      if (source != null) {
+        try {
+          final picked = await picker.pickImage(
+            source: source,
+            maxWidth: 600,
+            maxHeight: 600,
+            imageQuality: 85,
+          );
+          if (!mounted) return;
+          if (picked != null) {
+            setState(() {
+              _localAvatarPath = picked.path;
+            });
 
-          await ref.read(profileRepositoryProvider).updateAvatar(picked.path);
-          _loadUserData();
+            final repo = ref.read(profileRepositoryProvider);
+            await repo.updateAvatar(picked.path);
+            if (!mounted) return;
+            _loadUserData();
 
+            if (repo.isSessionActive) {
+              AppSnackBar.showSuccess(
+                context,
+                'Foto profil berhasil diperbarui!',
+              );
+            } else {
+              AppSnackBar.showWarning(
+                context,
+                'Foto profil disimpan sementara secara lokal (mode offline).',
+              );
+            }
+          }
+        } catch (e) {
           if (mounted) {
-            AppSnackBar.showSuccess(
-              context,
-              'Foto profil berhasil diperbarui!',
-            );
+            final lower = e.toString().toLowerCase();
+            final friendly = (lower.contains('permission') || lower.contains('denied'))
+                ? 'Izin akses kamera/galeri ditolak. Aktifkan izin di Pengaturan perangkat.'
+                : 'Gagal memilih foto: $e';
+            AppSnackBar.showError(context, friendly);
           }
         }
-      } catch (e) {
-        if (mounted) {
-          AppSnackBar.showError(context, 'Gagal memilih foto: $e');
-        }
       }
+    } finally {
+      _isUpdatingAvatar = false;
     }
   }
 
@@ -230,7 +263,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     await PasswordFormDialog.show(
       context: context,
       onSubmit: (newPassword) async {
-        await ref.read(profileRepositoryProvider).changePassword(newPassword);
+        final repo = ref.read(profileRepositoryProvider);
+        if (!repo.isSessionActive) {
+          throw Exception('Sesi akun tidak aktif. Silakan masuk terlebih dahulu.');
+        }
+        await repo.changePassword(newPassword);
         if (mounted) {
           AppSnackBar.showSuccess(context, 'Kata sandi berhasil diperbarui!');
         }
@@ -247,23 +284,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       initialTelegramChatId: _profile.telegramChatId,
       initialTelegramBotToken: _profile.telegramBotToken,
       onSubmit: (data) async {
-        await ref
-            .read(profileRepositoryProvider)
-            .updateProfile(
-              displayName: data.name,
-              phone: data.phone,
-              telegramChatId: data.telegramChatId,
-              telegramBotToken: data.telegramBotToken,
-            );
-        _loadUserData();
-        if (mounted) {
-          AppSnackBar.showSuccess(context, 'Profil berhasil diperbarui!');
+        final repo = ref.read(profileRepositoryProvider);
+        if (!repo.isSessionActive) {
+          throw Exception('Sesi akun tidak aktif atau perangkat sedang offline.');
         }
+        await repo.updateProfile(
+          displayName: data.name,
+          phone: data.phone,
+          telegramChatId: data.telegramChatId,
+          telegramBotToken: data.telegramBotToken,
+        );
+        if (!mounted) return;
+        _loadUserData();
+        AppSnackBar.showSuccess(context, 'Profil berhasil diperbarui!');
       },
     );
   }
 
   Future<void> _handleSignOut() async {
+    if (_isSigningOut) return;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -289,7 +328,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             child: Text(
               'Batal',
               style: TextStyle(
-                color: isDark ? const Color(0xFF94A3B8) : Colors.grey,
+                color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
               ),
             ),
           ),
@@ -306,13 +345,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
 
     if (confirmed == true && mounted) {
-      await ref.read(profileRepositoryProvider).signOut();
-      if (mounted) {
-        Navigator.pushAndRemoveUntil(
-          context,
-          FadePageRoute(page: const LoginScreen()),
-          (route) => false,
-        );
+      _isSigningOut = true;
+      try {
+        await ref.read(profileRepositoryProvider).signOut();
+        if (mounted) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            FadePageRoute(page: const LoginScreen()),
+            (route) => false,
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          AppSnackBar.showError(context, 'Gagal keluar dari akun: $e');
+        }
+      } finally {
+        _isSigningOut = false;
       }
     }
   }
@@ -337,7 +385,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           'Profil Saya',
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
         ),
-        backgroundColor: AppColors.primaryBlue,
+        backgroundColor: isDark ? AppColors.darkSurface : AppColors.primaryBlue,
         foregroundColor: Colors.white,
         elevation: 0,
         actions: [
@@ -747,9 +795,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           : AppColors.lightBlue,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.terminal_rounded,
-                      color: AppColors.primaryBlue,
+                      color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
                       size: 20,
                     ),
                   ),
@@ -770,10 +818,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           : AppColors.textGrey,
                     ),
                   ),
-                  trailing: const Icon(
+                  trailing: Icon(
                     Icons.arrow_forward_ios_rounded,
                     size: 14,
-                    color: AppColors.textGrey,
+                    color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                   ),
                   onTap: () {
                     Navigator.push(
@@ -846,8 +894,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
               ),
 
-            // Task 3: Tombol Ubah Kata Sandi (jika bukan akun Google)
-            if (isEmailProvider) ...[
+            // Task 3: Tombol Ubah Kata Sandi (jika akun email aktif & bukan akun Google/tamu)
+            if (isEmailProvider && _profile.id != 'guest') ...[
               SizedBox(
                 width: double.infinity,
                 height: 48,
@@ -952,7 +1000,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                       color: value == '-'
-                          ? AppColors.textGrey
+                          ? (isDark ? const Color(0xFF94A3B8) : AppColors.textGrey)
                           : (isDark ? Colors.white : AppColors.textDark),
                     ),
                   ),

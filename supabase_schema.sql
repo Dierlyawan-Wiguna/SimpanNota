@@ -50,8 +50,8 @@ CREATE TABLE IF NOT EXISTS public.receipts (
   category TEXT NOT NULL CHECK (category IN ('elektronik', 'kendaraan', 'pakaian', 'perabotan', 'lainnya')),
   store_name TEXT NOT NULL,
   purchase_date DATE NOT NULL,
-  warranty_months INTEGER NOT NULL CHECK (warranty_months > 0),
-  warranty_days INTEGER DEFAULT 0,
+  warranty_months INTEGER NOT NULL DEFAULT 0 CHECK (warranty_months >= 0),
+  warranty_days INTEGER DEFAULT 0 CHECK (warranty_days >= 0),
   image_path TEXT,
   warranty_card_path TEXT,
   created_at TIMESTAMPTZ DEFAULT timezone('utc'::text, now()) NOT NULL
@@ -60,6 +60,9 @@ CREATE TABLE IF NOT EXISTS public.receipts (
 -- Kolom tambahan untuk dukungan multi-lampiran dan durasi hari
 ALTER TABLE public.receipts ADD COLUMN IF NOT EXISTS warranty_days INTEGER DEFAULT 0;
 ALTER TABLE public.receipts ADD COLUMN IF NOT EXISTS warranty_card_path TEXT;
+-- Izinkan warranty_months = 0 apabila pengguna memilih garansi berbasis hari saja
+ALTER TABLE public.receipts DROP CONSTRAINT IF EXISTS receipts_warranty_months_check;
+ALTER TABLE public.receipts ADD CONSTRAINT receipts_warranty_months_check CHECK (warranty_months >= 0);
 
 -- Berikan izin akses tabel dan sequence ke role anon dan authenticated
 GRANT ALL ON TABLE public.receipts TO anon, authenticated, service_role;

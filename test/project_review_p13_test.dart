@@ -266,59 +266,182 @@ void main() {
 
       // Clear search and filter by WarrantyStatus.expired
       container.read(searchQueryProvider.notifier).update('');
-      container.read(selectedStatusFilterProvider.notifier).select(WarrantyStatus.expired);
+      container
+          .read(selectedStatusFiltersProvider.notifier)
+          .toggleQuickFilter(WarrantyStatus.expired);
       final expiredOnly = container.read(filteredReceiptListProvider).value!;
       expect(expiredOnly.length, 1);
       expect(expiredOnly.first.productName, 'Headphone Lama');
     });
 
-    testWidgets('HomeScreen displays WarrantySummary stats, filters by status chip, and resets filters', (tester) async {
-      tester.view.physicalSize = const Size(420, 840);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(() {
-        tester.view.resetPhysicalSize();
-        tester.view.resetDevicePixelRatio();
-      });
+    testWidgets(
+      'HomeScreen uses quick-filter summary cards, hides horizontal chip rows, and syncs with unified Filter & Sort bottom sheet',
+      (tester) async {
+        tester.view.physicalSize = const Size(420, 840);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
 
-      final repo = _FakeReceiptRepo(items: List.of(allReceipts));
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [receiptRepositoryProvider.overrideWithValue(repo)],
-          child: const MaterialApp(home: HomeScreen()),
-        ),
-      );
-      await tester.pumpAndSettle();
+        final repo = _FakeReceiptRepo(items: List.of(allReceipts));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [receiptRepositoryProvider.overrideWithValue(repo)],
+            child: const MaterialApp(home: HomeScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
 
-      // Summary counts visible
-      expect(find.bySemanticsLabel(RegExp(r'Ringkasan Total: 3 nota')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'Ringkasan Aktif: 1 nota')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'Ringkasan Segera Habis: 1 nota')), findsOneWidget);
-      expect(find.bySemanticsLabel(RegExp(r'Ringkasan Kedaluwarsa: 1 nota')), findsOneWidget);
+        // Horizontal chip rows removed
+        expect(find.byType(ChoiceChip), findsNothing);
 
-      // Tap status filter chip 'Kedaluwarsa'
-      final expiredChip = find.bySemanticsLabel(RegExp(r'Filter status garansi Kedaluwarsa'));
-      await tester.ensureVisible(expiredChip);
-      await tester.tap(expiredChip);
-      await tester.pumpAndSettle();
+        // Summary counts visible
+        expect(find.bySemanticsLabel(RegExp(r'Ringkasan Total: 3 nota')), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(r'Ringkasan Aktif: 1 nota')), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(r'Ringkasan Segera Habis: 1 nota')), findsOneWidget);
+        expect(find.bySemanticsLabel(RegExp(r'Ringkasan Kedaluwarsa: 1 nota')), findsOneWidget);
 
-      expect(find.text('Headphone Lama'), findsOneWidget);
-      expect(find.text('Laptop ThinkPad'), findsNothing);
+        // Badge hidden initially when no checkboxes active
+        expect(find.byKey(const Key('filter_badge')), findsNothing);
 
-      // Search non-matching text to verify empty filter state + clear & reset button
-      await tester.enterText(find.byType(TextField), 'TidakAdaProdukIni');
-      await tester.pumpAndSettle();
+        // Tap summary quick card 'Kedaluwarsa' -> filters immediately & badge shows 1
+        final expiredCard = find.bySemanticsLabel(RegExp(r'Ringkasan Kedaluwarsa: 1 nota'));
+        await tester.tap(expiredCard);
+        await tester.pumpAndSettle();
 
-      expect(find.text('Tidak Ada Nota yang Cocok'), findsOneWidget);
-      expect(find.text('Reset Filter'), findsOneWidget);
+        expect(find.text('Headphone Lama'), findsOneWidget);
+        expect(find.text('Laptop ThinkPad'), findsNothing);
+        expect(find.byKey(const Key('filter_badge')), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const Key('filter_badge')), matching: find.text('1')), findsOneWidget);
 
-      // Tap Reset Filter restores all items
-      await tester.tap(find.text('Reset Filter'));
-      await tester.pumpAndSettle();
+        // Open Bottom Sheet -> 'Kedaluwarsa' checkbox should already be checked in sync
+        await tester.tap(find.byKey(const Key('filter_sort_button')));
+        await tester.pumpAndSettle();
 
-      expect(find.text('Laptop ThinkPad'), findsOneWidget);
-      expect(find.text('Blender Philips'), findsOneWidget);
-      expect(find.text('Headphone Lama'), findsOneWidget);
-    });
+        expect(find.text('Filter & Urutkan'), findsOneWidget);
+        expect(find.text('Urutkan'), findsOneWidget);
+        expect(find.text('Kategori Barang'), findsOneWidget);
+        expect(find.text('Status Garansi'), findsOneWidget);
+
+        final bottomSheet = find.byType(BottomSheet);
+        final sheetCheckboxes = tester.widgetList<Checkbox>(
+          find.descendant(of: bottomSheet, matching: find.byType(Checkbox)),
+        ).toList();
+        // Last 3 checkboxes belong to Status Garansi: Aktif, Segera Habis, Kedaluwarsa
+        expect(sheetCheckboxes.last.value, isTrue);
+
+        // Close sheet, re-tap Kedaluwarsa card -> resets status filter back to all
+        await tester.tap(find.byTooltip('Tutup'));
+        await tester.pumpAndSettle();
+
+        await tester.tap(expiredCard);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Headphone Lama'), findsOneWidget);
+        expect(find.text('Laptop ThinkPad'), findsOneWidget);
+        expect(find.text('Blender Philips'), findsOneWidget);
+        expect(find.byKey(const Key('filter_badge')), findsNothing);
+
+        // Search non-matching text to verify empty filter state + reset button
+        await tester.enterText(find.byType(TextField), 'TidakAdaProdukIni');
+        await tester.pumpAndSettle();
+
+        expect(find.text('Tidak Ada Nota yang Cocok'), findsOneWidget);
+        expect(find.text('Reset Filter'), findsOneWidget);
+
+        await tester.tap(find.text('Reset Filter'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Laptop ThinkPad'), findsOneWidget);
+        expect(find.text('Blender Philips'), findsOneWidget);
+        expect(find.text('Headphone Lama'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'Filter & Sort bottom sheet supports multi-select checkboxes, Batas Garansi (Terdekat) sorting, badge count, and Reset',
+      (tester) async {
+        tester.view.physicalSize = const Size(420, 840);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          tester.view.resetPhysicalSize();
+          tester.view.resetDevicePixelRatio();
+        });
+
+        final repo = _FakeReceiptRepo(items: List.of(allReceipts));
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [receiptRepositoryProvider.overrideWithValue(repo)],
+            child: const MaterialApp(home: HomeScreen()),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Open Filter & Sort Bottom Sheet
+        await tester.tap(find.byKey(const Key('filter_sort_button')));
+        await tester.pumpAndSettle();
+
+        // Select sort: Batas Garansi (Terdekat)
+        await tester.tap(find.text('Batas Garansi (Terdekat)'));
+        await tester.pump();
+
+        // Multi-select categories: Elektronik + Perabotan
+        final elektronikItem = find.text('Elektronik');
+        await tester.ensureVisible(elektronikItem);
+        await tester.tap(elektronikItem);
+
+        final perabotanItem = find.text('Perabotan');
+        await tester.ensureVisible(perabotanItem);
+        await tester.tap(perabotanItem);
+
+        // Multi-select statuses inside bottom sheet: Aktif + Segera Habis
+        final bottomSheet = find.byType(BottomSheet);
+        final activeCheckboxText = find.descendant(of: bottomSheet, matching: find.text('Aktif'));
+        await tester.ensureVisible(activeCheckboxText);
+        await tester.tap(activeCheckboxText);
+
+        final expiringCheckboxText = find.descendant(
+          of: bottomSheet,
+          matching: find.text('Segera Habis'),
+        );
+        await tester.ensureVisible(expiringCheckboxText);
+        await tester.tap(expiringCheckboxText);
+        await tester.pump();
+
+        // Tap Terapkan
+        await tester.tap(find.text('Terapkan'));
+        await tester.pumpAndSettle();
+
+        // Badge count should be 4 (2 categories + 2 statuses)
+        expect(find.descendant(of: find.byKey(const Key('filter_badge')), matching: find.text('4')), findsOneWidget);
+
+        // Headphone Lama (Kedaluwarsa) excluded by Status Garansi; Blender Philips & Laptop ThinkPad shown
+        expect(find.text('Headphone Lama'), findsNothing);
+        expect(find.text('Blender Philips'), findsOneWidget);
+        expect(find.text('Laptop ThinkPad'), findsOneWidget);
+
+        // Verify order: Blender Philips expires sooner than Laptop ThinkPad
+        final blenderY = tester.getTopLeft(find.text('Blender Philips')).dy;
+        final laptopY = tester.getTopLeft(find.text('Laptop ThinkPad')).dy;
+        expect(blenderY, lessThan(laptopY));
+
+        // Open sheet again and tap Reset -> Terapkan
+        await tester.tap(find.byKey(const Key('filter_sort_button')));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.text('Reset'));
+        await tester.pump();
+        await tester.tap(find.text('Terapkan'));
+        await tester.pumpAndSettle();
+
+        // All checkboxes cleared, badge gone, all 3 receipts visible again
+        expect(find.byKey(const Key('filter_badge')), findsNothing);
+        expect(find.text('Headphone Lama'), findsOneWidget);
+        expect(find.text('Blender Philips'), findsOneWidget);
+        expect(find.text('Laptop ThinkPad'), findsOneWidget);
+      },
+    );
 
     testWidgets('HomeScreen handles multiple receipts with null ID without Duplicate Key crash', (tester) async {
       final nullIdReceipts = [

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:intl/intl.dart';
 
 import '../constants/supabase_constants.dart';
 import '../../features/receipts/domain/receipt.dart';
@@ -38,17 +37,26 @@ class TelegramService {
 
   static http.Client client = http.Client();
 
+  /// Escape karakter khusus Telegram Markdown agar nama produk/toko tidak memicu HTTP 400
+  static String escapeMarkdown(String input) {
+    return input.replaceAllMapped(
+      RegExp(r'([_*`\[])'),
+      (match) => '\\${match.group(1)}',
+    );
+  }
+
   /// Menghasilkan format pesan pengingat garansi rapi untuk Telegram (Markdown)
   static String formatWarrantyReminderMessage({
     required Receipt receipt,
     required String userName,
   }) {
     final expiredDate = receipt.expirationDate;
-    final daysLeft = expiredDate.difference(DateTime.now()).inDays;
-    final formattedBuyDate =
-        DateFormat('dd MMMM yyyy', 'id_ID').format(receipt.purchaseDate);
-    final formattedExpDate =
-        DateFormat('dd MMMM yyyy', 'id_ID').format(expiredDate);
+    final daysLeft = receipt.remainingDays;
+    final formattedBuyDate = Receipt.formatIndonesianDate(receipt.purchaseDate);
+    final formattedExpDate = Receipt.formatIndonesianDate(expiredDate);
+    final safeUserName = escapeMarkdown(userName);
+    final safeProductName = escapeMarkdown(receipt.productName);
+    final safeStoreName = escapeMarkdown(receipt.storeName);
 
     String statusText;
     if (daysLeft < 0) {
@@ -62,11 +70,11 @@ class TelegramService {
     return '''
 🔔 *PENGINGAT MASA GARANSI SIMPANNOTA*
 
-Halo *$userName*,
+Halo *$safeUserName*,
 Berikut adalah pengingat otomatis status masa garansi barang Anda:
 
-📦 *Barang:* ${receipt.productName}
-🏪 *Toko:* ${receipt.storeName}
+📦 *Barang:* $safeProductName
+🏪 *Toko:* $safeStoreName
 🏷️ *Kategori:* ${receipt.category.label}
 📅 *Tanggal Beli:* $formattedBuyDate
 ⏳ *Durasi Garansi:* ${receipt.warrantyDurationLabel}

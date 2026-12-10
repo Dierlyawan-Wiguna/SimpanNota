@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,57 +14,83 @@ import 'core/theme/theme_provider.dart';
 import 'features/splash/presentation/screens/splash_screen.dart';
 
 void main() async {
-  runZonedGuarded<Future<void>>(() async {
-    WidgetsFlutterBinding.ensureInitialized();
+  runZonedGuarded<Future<void>>(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+      await SupabaseConstants.loadFromAssetIfNeeded();
 
-    // Global error catching untuk Flutter widget tree / UI errors
-    FlutterError.onError = (FlutterErrorDetails details) {
-      FlutterError.presentError(details);
-      AppLogger.fatal(
-        'FLUTTER_ERROR',
-        details.exceptionAsString(),
-        details.exception,
-        details.stack,
-      );
-    };
-
-    // Platform dispatcher error catching untuk asynchronous & platform-level errors
-    PlatformDispatcher.instance.onError = (error, stack) {
-      AppLogger.fatal(
-        'PLATFORM_ERROR',
-        error.toString(),
-        error,
-        stack,
-      );
-      return true;
-    };
-
-    AppLogger.info('APP', 'Memulai inisialisasi aplikasi SimpanNota (Release Candidate)...');
-
-    await initializeDateFormatting('id_ID', null);
-    await NotificationService().init();
-
-    if (SupabaseConstants.isConfigured) {
-      try {
-        await Supabase.initialize(
-          url: SupabaseConstants.supabaseUrl,
-          publishableKey: SupabaseConstants.supabaseAnonKey,
+      // Global error catching untuk Flutter widget tree / UI errors
+      FlutterError.onError = (FlutterErrorDetails details) {
+        FlutterError.presentError(details);
+        AppLogger.fatal(
+          'FLUTTER_ERROR',
+          details.exceptionAsString(),
+          details.exception,
+          details.stack,
         );
-        AppLogger.info('SUPABASE', 'Supabase berhasil diinisialisasi.');
-      } catch (e, stack) {
-        AppLogger.error('SUPABASE', 'Gagal menginisialisasi Supabase: $e', e, stack);
-      }
-    } else {
-      AppLogger.warning(
-        'SUPABASE',
-        'Supabase belum dikonfigurasi. Menggunakan penyimpanan offline SQLite.',
-      );
-    }
+      };
 
-    runApp(const ProviderScope(child: App()));
-  }, (error, stack) {
-    AppLogger.fatal('ZONE_ERROR', error.toString(), error, stack);
-  });
+      // Platform dispatcher error catching untuk asynchronous & platform-level errors
+      PlatformDispatcher.instance.onError = (error, stack) {
+        AppLogger.fatal('PLATFORM_ERROR', error.toString(), error, stack);
+        return true;
+      };
+
+      AppLogger.info(
+        'APP',
+        'Memulai inisialisasi aplikasi SimpanNota (Release Candidate)...',
+      );
+
+      try {
+        await initializeDateFormatting('id_ID', null);
+      } catch (e, stack) {
+        AppLogger.warning(
+          'APP',
+          'Gagal inisialisasi locale id_ID: $e',
+          e,
+          stack,
+        );
+      }
+
+      try {
+        await NotificationService().init();
+      } catch (e, stack) {
+        AppLogger.error(
+          'NOTIFICATION',
+          'Gagal inisialisasi notifikasi di main: $e',
+          e,
+          stack,
+        );
+      }
+
+      if (SupabaseConstants.isConfigured) {
+        try {
+          await Supabase.initialize(
+            url: SupabaseConstants.supabaseUrl,
+            publishableKey: SupabaseConstants.supabaseAnonKey,
+          );
+          AppLogger.info('SUPABASE', 'Supabase berhasil diinisialisasi.');
+        } catch (e, stack) {
+          AppLogger.error(
+            'SUPABASE',
+            'Gagal menginisialisasi Supabase: $e',
+            e,
+            stack,
+          );
+        }
+      } else {
+        AppLogger.warning(
+          'SUPABASE',
+          'Supabase belum dikonfigurasi. Menggunakan penyimpanan offline SQLite.',
+        );
+      }
+
+      runApp(const ProviderScope(child: App()));
+    },
+    (error, stack) {
+      AppLogger.fatal('ZONE_ERROR', error.toString(), error, stack);
+    },
+  );
 }
 
 class App extends ConsumerWidget {
@@ -96,7 +123,9 @@ class App extends ConsumerWidget {
           style: ElevatedButton.styleFrom(
             elevation: 3,
             shadowColor: AppColors.primaryBlue.withValues(alpha: 0.35),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
           ),
         ),
       ),
@@ -145,7 +174,9 @@ class App extends ConsumerWidget {
             backgroundColor: const Color(0xFF2563EB),
             foregroundColor: Colors.white,
             elevation: 3,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
           ),
         ),
       ),
@@ -156,19 +187,50 @@ class App extends ConsumerWidget {
         final name = settings.name ?? '';
         if (name.contains('login-callback') || name.contains('io.supabase')) {
           return PageRouteBuilder(
-            pageBuilder: (_, _, _) => const SizedBox.shrink(),
+            pageBuilder: (ctx, _, _) => const _DeepLinkAutoPopScreen(),
             transitionDuration: Duration.zero,
           );
         }
         return null;
       },
       onUnknownRoute: (settings) {
-        // Mencegah error "Null check operator used on a null value" saat menerima intent URL dari sistem Android
+        // Mencegah error "Null check operator used on a null value" dan blank screen saat menerima intent URL dari sistem Android
         return PageRouteBuilder(
-          pageBuilder: (_, _, _) => const SizedBox.shrink(),
+          pageBuilder: (ctx, _, _) => const _DeepLinkAutoPopScreen(),
           transitionDuration: Duration.zero,
         );
       },
     );
+  }
+}
+
+/// Layar sementara untuk menangani rute deep-link OAuth/eksternal agar langsung kembali
+/// ke layar aktif (tanpa menyisakan layar kosong di atas Navigator stack).
+class _DeepLinkAutoPopScreen extends StatefulWidget {
+  const _DeepLinkAutoPopScreen();
+
+  @override
+  State<_DeepLinkAutoPopScreen> createState() => _DeepLinkAutoPopScreenState();
+}
+
+class _DeepLinkAutoPopScreenState extends State<_DeepLinkAutoPopScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      } else {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const SplashScreen()),
+        );
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(body: Center(child: CircularProgressIndicator()));
   }
 }

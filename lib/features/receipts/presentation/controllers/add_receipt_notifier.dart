@@ -101,18 +101,28 @@ class AddReceiptNotifier extends Notifier<AddReceiptState> {
     required String? imagePath,
     String? warrantyCardPath,
   }) async {
+    if (state.isSubmitting) return null;
+
+    final trimmedProductName = productName.trim();
+    final trimmedStoreName = storeName.trim();
+    final trimmedImagePath = imagePath?.trim();
+    final trimmedWarrantyCardPath =
+        (warrantyCardPath != null && warrantyCardPath.trim().isNotEmpty)
+            ? warrantyCardPath.trim()
+            : null;
+
     // 5. Validasi Form
-    if (productName.trim().isEmpty) {
+    if (trimmedProductName.isEmpty) {
       state = state.copyWith(validationError: 'Nama barang tidak boleh kosong.');
       return null;
     }
-    
+
     if (selectedCategory == null) {
       state = state.copyWith(validationError: 'Kategori harus dipilih terlebih dahulu.');
       return null;
     }
 
-    if (storeName.trim().isEmpty) {
+    if (trimmedStoreName.isEmpty) {
       state = state.copyWith(validationError: 'Nama toko tidak boleh kosong.');
       return null;
     }
@@ -133,7 +143,7 @@ class AddReceiptNotifier extends Notifier<AddReceiptState> {
       return null;
     }
 
-    if (imagePath == null || imagePath.isEmpty) {
+    if (trimmedImagePath == null || trimmedImagePath.isEmpty) {
       state = state.copyWith(validationError: 'Foto nota harus dilampirkan.');
       return null;
     }
@@ -153,40 +163,40 @@ class AddReceiptNotifier extends Notifier<AddReceiptState> {
         // Lakukan proses update data
         await repository.updateReceipt(
           id: editId,
-          namaBarang: productName,
+          namaBarang: trimmedProductName,
           kategori: selectedCategory,
-          namaToko: storeName,
+          namaToko: trimmedStoreName,
           tanggalBeli: purchaseDate,
           durasiGaransiBulan: warrantyMonths,
           durasiGaransiHari: warrantyDays,
-          fotoPath: imagePath,
-          fotoKartuGaransiPath: warrantyCardPath,
+          fotoPath: trimmedImagePath,
+          fotoKartuGaransiPath: trimmedWarrantyCardPath,
         );
         savedReceipt = Receipt(
           id: editId,
-          productName: productName,
+          productName: trimmedProductName,
           category: selectedCategory,
-          storeName: storeName,
+          storeName: trimmedStoreName,
           purchaseDate: purchaseDate,
           warrantyMonths: warrantyMonths,
           warrantyDays: warrantyDays,
-          imagePath: imagePath,
-          warrantyCardPath: warrantyCardPath,
+          imagePath: trimmedImagePath,
+          warrantyCardPath: trimmedWarrantyCardPath,
         );
       } else {
         // Lakukan proses simpan data baru
         savedReceipt = await repository.saveReceipt(
-          namaBarang: productName,
+          namaBarang: trimmedProductName,
           kategori: selectedCategory,
-          namaToko: storeName,
+          namaToko: trimmedStoreName,
           tanggalBeli: purchaseDate,
           durasiGaransiBulan: warrantyMonths,
           durasiGaransiHari: warrantyDays,
-          fotoPath: imagePath,
-          fotoKartuGaransiPath: warrantyCardPath,
+          fotoPath: trimmedImagePath,
+          fotoKartuGaransiPath: trimmedWarrantyCardPath,
         );
       }
-      
+
       // Jadwalkan pengingat garansi otomatis (H-7 / H-1)
       if (savedReceipt.id != null) {
         await NotificationService().scheduleWarrantyExpiryNotification(
@@ -197,6 +207,8 @@ class AddReceiptNotifier extends Notifier<AddReceiptState> {
         );
       }
 
+      if (!ref.mounted) return savedReceipt;
+
       // Refresh list nota di halaman depan
       ref.read(receiptListProvider.notifier).loadReceipts();
 
@@ -205,10 +217,11 @@ class AddReceiptNotifier extends Notifier<AddReceiptState> {
       return savedReceipt;
     } catch (e, stack) {
       AppLogger.error('RECEIPT', 'Gagal submit form nota: $e', e, stack);
+      if (!ref.mounted) return null;
       // Jika terjadi error dari layer network saat menyimpan, tampilkan error validasi (untuk di-handle oleh UI).
       state = state.copyWith(
         isSubmitting: false,
-        validationError: 'Gagal menyimpan nota: $e'
+        validationError: 'Gagal menyimpan nota: $e',
       );
       return null;
     }

@@ -8,7 +8,7 @@ import '../../../../core/widgets/customer_service_button.dart';
 import '../../domain/receipt.dart';
 import '../../domain/warranty_status.dart';
 import '../controllers/receipt_list_notifier.dart';
-import '../widgets/category_chips.dart';
+import '../widgets/filter_sort_bottom_sheet.dart';
 import '../widgets/receipt_card.dart';
 import 'add_receipt_screen.dart';
 import 'receipt_detail_screen.dart';
@@ -39,8 +39,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _resetAllFilters() {
     _searchController.clear();
     ref.read(searchQueryProvider.notifier).update('');
-    ref.read(selectedCategoryProvider.notifier).select(null);
-    ref.read(selectedStatusFilterProvider.notifier).select(null);
+    ref.read(selectedCategoriesProvider.notifier).clear();
+    ref.read(selectedStatusFiltersProvider.notifier).clear();
   }
 
   Widget _buildDismissibleReceipt(
@@ -113,7 +113,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget _buildWarrantySummaryHeader(
     BuildContext context,
     WarrantySummary summary,
-    WarrantyStatus? selectedStatus, {
+    Set<WarrantyStatus> selectedStatuses, {
     required bool isDark,
   }) {
     return Padding(
@@ -140,36 +140,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               label: 'Total',
               count: summary.totalCount,
               color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
-              isSelected: selectedStatus == null,
+              isSelected: selectedStatuses.isEmpty,
               isDark: isDark,
-              onTap: () => ref.read(selectedStatusFilterProvider.notifier).select(null),
+              onTap: () => ref.read(selectedStatusFiltersProvider.notifier).clear(),
             ),
             const SizedBox(width: 6),
             _buildStatTile(
               label: 'Aktif',
               count: summary.activeCount,
               color: AppColors.statusActive,
-              isSelected: selectedStatus == WarrantyStatus.active,
+              isSelected: selectedStatuses.contains(WarrantyStatus.active),
               isDark: isDark,
-              onTap: () => ref.read(selectedStatusFilterProvider.notifier).select(WarrantyStatus.active),
+              onTap: () => ref
+                  .read(selectedStatusFiltersProvider.notifier)
+                  .toggleQuickFilter(WarrantyStatus.active),
             ),
             const SizedBox(width: 6),
             _buildStatTile(
               label: 'Segera Habis',
               count: summary.expiringSoonCount,
               color: AppColors.statusExpiring,
-              isSelected: selectedStatus == WarrantyStatus.expiringSoon,
+              isSelected: selectedStatuses.contains(WarrantyStatus.expiringSoon),
               isDark: isDark,
-              onTap: () => ref.read(selectedStatusFilterProvider.notifier).select(WarrantyStatus.expiringSoon),
+              onTap: () => ref
+                  .read(selectedStatusFiltersProvider.notifier)
+                  .toggleQuickFilter(WarrantyStatus.expiringSoon),
             ),
             const SizedBox(width: 6),
             _buildStatTile(
               label: 'Kedaluwarsa',
               count: summary.expiredCount,
               color: AppColors.statusExpired,
-              isSelected: selectedStatus == WarrantyStatus.expired,
+              isSelected: selectedStatuses.contains(WarrantyStatus.expired),
               isDark: isDark,
-              onTap: () => ref.read(selectedStatusFilterProvider.notifier).select(WarrantyStatus.expired),
+              onTap: () => ref
+                  .read(selectedStatusFiltersProvider.notifier)
+                  .toggleQuickFilter(WarrantyStatus.expired),
             ),
           ],
         ),
@@ -237,83 +243,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildStatusFilterChips(
-    WarrantyStatus? selectedStatus, {
-    required bool isDark,
-  }) {
-    final statusOptions = <(WarrantyStatus?, String, Color)>[
-      (null, 'Semua', isDark ? const Color(0xFF0284C7) : AppColors.primaryBlue),
-      (WarrantyStatus.active, 'Aktif', AppColors.statusActive),
-      (WarrantyStatus.expiringSoon, 'Segera Habis', AppColors.statusExpiring),
-      (WarrantyStatus.expired, 'Kedaluwarsa', AppColors.statusExpired),
-    ];
-
-    return SizedBox(
-      height: 36,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: statusOptions.map((item) {
-            final status = item.$1;
-            final label = item.$2;
-            final activeColor = item.$3;
-            final isSelected = selectedStatus == status;
-
-            return Padding(
-              padding: const EdgeInsets.only(right: 8.0),
-              child: Semantics(
-                button: true,
-                selected: isSelected,
-                label: 'Filter status garansi $label',
-                child: ChoiceChip(
-                  label: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                      color: isSelected
-                          ? Colors.white
-                          : (isDark ? AppColors.darkTextSecondary : AppColors.textBody),
-                    ),
-                  ),
-                  selected: isSelected,
-                  selectedColor: activeColor,
-                  backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
-                  side: BorderSide(
-                    color: isSelected
-                        ? activeColor
-                        : (isDark ? AppColors.darkBorder : AppColors.cardBorder),
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  showCheckmark: false,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-                  onSelected: (selected) {
-                    if (selected) {
-                      ref.read(selectedStatusFilterProvider.notifier).select(status);
-                    }
-                  },
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final receiptListState = ref.watch(filteredReceiptListProvider);
     final baseReceiptsState = ref.watch(receiptListProvider);
     final searchQuery = ref.watch(searchQueryProvider);
-    final selectedCategory = ref.watch(selectedCategoryProvider);
-    final selectedStatus = ref.watch(selectedStatusFilterProvider);
+    final selectedStatuses = ref.watch(selectedStatusFiltersProvider);
+    final activeFilterCount = ref.watch(activeFilterCountProvider);
 
     ref.listen<String>(searchQueryProvider, (_, next) {
       if (_searchController.text != next) {
@@ -328,7 +265,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         baseReceiptsState.asData?.value ?? receiptListState.asData?.value ?? const <Receipt>[];
     final summary = WarrantySummary.fromReceipts(summarySource);
     final hasActiveFilter =
-        searchQuery.trim().isNotEmpty || selectedCategory != null || selectedStatus != null;
+        searchQuery.trim().isNotEmpty || activeFilterCount > 0;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
@@ -437,85 +374,93 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ),
                 ),
                 const SizedBox(width: 10),
-                // Tombol Sort / Urutan Nota
-                PopupMenuButton<ReceiptSortOption>(
-                  tooltip: 'Urutkan Nota',
-                  initialValue: ref.watch(sortOptionProvider),
-                  onSelected: (option) {
-                    ref.read(sortOptionProvider.notifier).select(option);
-                  },
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                  color: isDark ? AppColors.darkSurface : AppColors.surface,
-                  itemBuilder: (context) {
-                    final currentSort = ref.watch(sortOptionProvider);
-                    return ReceiptSortOption.values.map((option) {
-                      final isSelected = currentSort == option;
-                      final activeColor = isDark ? const Color(0xFF38BDF8) : AppColors.accentBlue;
-                      final inactiveColor = isDark ? AppColors.darkTextMuted : AppColors.textGrey;
-                      return PopupMenuItem<ReceiptSortOption>(
-                        value: option,
-                        child: Row(
-                          children: [
-                            Icon(
-                              option.icon,
-                              size: 18,
-                              color: isSelected ? activeColor : inactiveColor,
+                // Tombol Unified Bottom Sheet: Filter & Urutkan
+                Tooltip(
+                  message: 'Filter & Urutkan Nota',
+                  child: Semantics(
+                    button: true,
+                    label: activeFilterCount > 0
+                        ? 'Filter dan Urutkan Nota ($activeFilterCount filter aktif)'
+                        : 'Filter dan Urutkan Nota',
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          height: 48,
+                          width: 48,
+                          decoration: BoxDecoration(
+                            color: isDark ? AppColors.darkSurface : AppColors.surface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: activeFilterCount > 0
+                                  ? (isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue)
+                                  : (isDark ? AppColors.darkBorder : AppColors.cardBorder),
+                              width: activeFilterCount > 0 ? 1.4 : 1.0,
                             ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                option.label,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
-                                  color: isSelected
-                                      ? activeColor
-                                      : (isDark ? Colors.white : null),
-                                ),
+                            boxShadow: [
+                              BoxShadow(
+                                color: isDark
+                                    ? Colors.black.withValues(alpha: 0.25)
+                                    : AppColors.shadowColor,
+                                blurRadius: 10,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Material(
+                            color: Colors.transparent,
+                            borderRadius: BorderRadius.circular(16),
+                            child: InkWell(
+                              key: const Key('filter_sort_button'),
+                              borderRadius: BorderRadius.circular(16),
+                              onTap: () => showFilterSortBottomSheet(context),
+                              child: Icon(
+                                Icons.tune_rounded,
+                                color: isDark
+                                    ? const Color(0xFF38BDF8)
+                                    : AppColors.primaryBlue,
+                                size: 22,
                               ),
                             ),
-                            if (isSelected)
-                              Icon(Icons.check, size: 16, color: activeColor),
-                          ],
+                          ),
                         ),
-                      );
-                    }).toList();
-                  },
-                  child: Container(
-                    height: 48,
-                    width: 48,
-                    decoration: BoxDecoration(
-                      color: isDark ? AppColors.darkSurface : AppColors.surface,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: isDark ? AppColors.darkBorder : AppColors.cardBorder,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: isDark ? Colors.black.withValues(alpha: 0.25) : AppColors.shadowColor,
-                          blurRadius: 10,
-                          offset: const Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(
-                          Icons.tune_rounded,
-                          color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
-                          size: 22,
-                        ),
-                        if (ref.watch(sortOptionProvider) != ReceiptSortOption.newest)
+                        if (activeFilterCount > 0)
                           Positioned(
-                            top: 10,
-                            right: 10,
-                            child: Container(
-                              width: 7,
-                              height: 7,
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
-                                shape: BoxShape.circle,
+                            top: -4,
+                            right: -4,
+                            child: IgnorePointer(
+                              child: Container(
+                                key: const Key('filter_badge'),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 5,
+                                  vertical: 2,
+                                ),
+                                constraints: const BoxConstraints(
+                                  minWidth: 18,
+                                  minHeight: 18,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? const Color(0xFF0284C7)
+                                      : AppColors.primaryBlue,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isDark
+                                        ? AppColors.darkBackground
+                                        : AppColors.background,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                alignment: Alignment.center,
+                                child: Text(
+                                  '$activeFilterCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.0,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -527,21 +472,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ),
 
-          // Small Feature P13: Kartu Ringkasan Garansi
+          // Kartu Ringkasan Garansi sebagai pintasan quick filter
           _buildWarrantySummaryHeader(
             context,
             summary,
-            selectedStatus,
+            selectedStatuses,
             isDark: isDark,
           ),
-
-          // Filter Kategori
-          const CategoryChips(),
-          const SizedBox(height: 6),
-
-          // Small Feature P13: Filter Status Garansi
-          _buildStatusFilterChips(selectedStatus, isDark: isDark),
-          const SizedBox(height: 6),
 
           Expanded(
             child: receiptListState.when(
@@ -559,40 +496,43 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ),
               ),
               error: (error, stack) => Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.error_outline_rounded,
-                      color: AppColors.statusExpired,
-                      size: 48,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      error.toString(),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: AppColors.statusExpired),
-                    ),
-                    const SizedBox(height: 16),
-                    Semantics(
-                      button: true,
-                      label: 'Tombol coba lagi',
-                      hint: 'Ketuk untuk memuat ulang daftar nota',
-                      child: ElevatedButton(
-                        onPressed: () {
-                          ref.read(receiptListProvider.notifier).loadReceipts();
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.primaryBlue,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: const Text('Coba Lagi'),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.error_outline_rounded,
+                        color: AppColors.statusExpired,
+                        size: 48,
                       ),
-                    ),
-                  ],
+                      const SizedBox(height: 16),
+                      Text(
+                        error.toString(),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: AppColors.statusExpired),
+                      ),
+                      const SizedBox(height: 16),
+                      Semantics(
+                        button: true,
+                        label: 'Tombol coba lagi',
+                        hint: 'Ketuk untuk memuat ulang daftar nota',
+                        child: ElevatedButton(
+                          onPressed: () {
+                            ref.read(receiptListProvider.notifier).loadReceipts();
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryBlue,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Text('Coba Lagi'),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
               data: (receipts) {
@@ -664,7 +604,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: crossAxisCount,
-                          childAspectRatio: 3.2,
+                          mainAxisExtent: 120,
                           crossAxisSpacing: 12,
                           mainAxisSpacing: 8,
                         ),

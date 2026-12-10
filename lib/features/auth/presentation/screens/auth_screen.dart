@@ -39,6 +39,7 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       // Jalankan autentikasi otomatis saat layar terbuka
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         _authenticate();
       });
     } catch (e) {
@@ -62,6 +63,7 @@ class _AuthScreenState extends State<AuthScreen> {
       final isSupported =
           await _auth.isDeviceSupported() || await _auth.canCheckBiometrics;
       if (!isSupported) {
+        if (!mounted) return;
         setState(() {
           _isAuthenticating = false;
           _errorMessage =
@@ -139,8 +141,8 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardBottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentColor = isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -148,12 +150,7 @@ class _AuthScreenState extends State<AuthScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              28.0,
-              32.0,
-              28.0,
-              32.0 + keyboardBottomInset,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 28.0, vertical: 32.0),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -179,23 +176,23 @@ class _AuthScreenState extends State<AuthScreen> {
                             height: 80,
                             child: CircularProgressIndicator(strokeWidth: 4),
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.fingerprint_rounded,
                             size: 80,
-                            color: AppColors.primaryBlue,
+                            color: accentColor,
                           ),
                   ),
                 ),
                 const SizedBox(height: 36),
 
                 // Judul dan Keterangan
-                const Text(
+                Text(
                   'Autentikasi Keamanan',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 26,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primaryBlue,
+                    color: accentColor,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -312,19 +309,13 @@ class WelcomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboardBottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            24.0,
-            28.0,
-            24.0,
-            28.0 + keyboardBottomInset,
-          ),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 28.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -406,7 +397,7 @@ class WelcomeScreen extends StatelessWidget {
               _buildFeatureItem(
                 isDark: isDark,
                 icon: Icons.document_scanner_outlined,
-                iconColor: AppColors.primaryBlue,
+                iconColor: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
                 bgColor: isDark ? const Color(0xFF0F2B48) : AppColors.lightBlue,
                 title: 'Digitalisasi Nota Praktis',
                 description: 'Ambil foto nota fisik agar aman tersimpan dan tidak luntur.',
@@ -415,7 +406,7 @@ class WelcomeScreen extends StatelessWidget {
               _buildFeatureItem(
                 isDark: isDark,
                 icon: Icons.verified_user_outlined,
-                iconColor: AppColors.statusActive,
+                iconColor: isDark ? const Color(0xFF34D399) : AppColors.statusActive,
                 bgColor: isDark ? const Color(0xFF064E3B) : AppColors.statusActiveBg,
                 title: 'Pantau Masa Garansi',
                 description: 'Ketahui nota yang masih aktif, segera berakhir, atau kedaluwarsa.',
@@ -574,6 +565,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _passwordController = TextEditingController();
   bool _isPasswordVisible = false;
   bool _isLoading = false;
+  bool _isEmailLoginInProgress = false;
   String? _errorMessage;
   StreamSubscription<AuthState>? _authSubscription;
 
@@ -584,15 +576,21 @@ class _LoginScreenState extends State<LoginScreen> {
       try {
         _authSubscription = Supabase.instance.client.auth.onAuthStateChange
             .listen((data) {
+              if (!mounted) return;
               final AuthChangeEvent event = data.event;
-              if (event == AuthChangeEvent.signedIn && mounted) {
+              final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+              if (event == AuthChangeEvent.signedIn &&
+                  isCurrentRoute &&
+                  !_isEmailLoginInProgress) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: const Row(
                       children: [
                         Icon(Icons.check_circle, color: Colors.white),
                         SizedBox(width: 8),
-                        Text('Login Google berhasil! Selamat datang.'),
+                        Expanded(
+                          child: Text('Login Google berhasil! Selamat datang.'),
+                        ),
                       ],
                     ),
                     backgroundColor: Colors.green.shade600,
@@ -622,6 +620,7 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
+    if (_isLoading) return;
     final email = _emailController.text.trim();
     final password = _passwordController.text;
 
@@ -634,7 +633,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 8),
-              Text(emailError),
+              Expanded(child: Text(emailError)),
             ],
           ),
           backgroundColor: Colors.red.shade600,
@@ -656,7 +655,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 8),
-              Text(passwordError),
+              Expanded(child: Text(passwordError)),
             ],
           ),
           backgroundColor: Colors.red.shade600,
@@ -671,6 +670,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     setState(() {
       _isLoading = true;
+      _isEmailLoginInProgress = true;
       _errorMessage = null;
     });
 
@@ -678,14 +678,19 @@ class _LoginScreenState extends State<LoginScreen> {
       // Fallback untuk testing jika Supabase belum terhubung
       if (!mounted) return;
       AppLogger.info('AUTH', 'Login berhasil menggunakan mode testing offline.');
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _isEmailLoginInProgress = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Row(
             children: [
               Icon(Icons.check_circle, color: Colors.white),
               SizedBox(width: 8),
-              Text('Login berhasil! (Mode Offline/Testing)'),
+              Expanded(
+                child: Text('Login berhasil! (Mode Offline/Testing)'),
+              ),
             ],
           ),
           backgroundColor: Colors.green.shade600,
@@ -718,7 +723,9 @@ class _LoginScreenState extends State<LoginScreen> {
               children: [
                 Icon(Icons.check_circle, color: Colors.white),
                 SizedBox(width: 8),
-                Text('Login berhasil! Selamat datang kembali.'),
+                Expanded(
+                  child: Text('Login berhasil! Selamat datang kembali.'),
+                ),
               ],
             ),
             backgroundColor: Colors.green.shade600,
@@ -786,11 +793,13 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
     } finally {
+      _isEmailLoginInProgress = false;
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _handleGoogleLogin() async {
+    if (_isLoading) return;
     setState(() => _isLoading = true);
 
     if (!SupabaseConstants.isConfigured) {
@@ -827,12 +836,10 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       if (!success && mounted) {
         AppLogger.warning('AUTH', 'Google OAuth tidak dapat dilanjutkan.');
-        setState(() => _isLoading = false);
       }
     } catch (e, stack) {
       AppLogger.error('AUTH', 'Gagal login Google OAuth: $e', e, stack);
       if (mounted) {
-        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
@@ -851,237 +858,53 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         );
       }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   Future<void> _showForgotPasswordDialog() async {
-    final resetEmailController = TextEditingController(
-      text: _emailController.text.trim(),
-    );
-    bool isSending = false;
-    String? dialogError;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     await showDialog(
       context: context,
-      builder: (dialogContext) {
-        return StatefulBuilder(
-          builder: (_, setDialogState) {
-            return AlertDialog(
-              backgroundColor: isDark ? const Color(0xFF1E293B) : AppColors.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              title: Row(
+      builder: (_) => _ForgotPasswordDialog(
+        initialEmail: _emailController.text.trim(),
+        onEmailSent: (email) {
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF0F2B48) : AppColors.lightBlue,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.lock_reset_rounded,
-                      color: AppColors.primaryBlue,
-                      size: 24,
-                    ),
+                  const Icon(
+                    Icons.mark_email_read_rounded,
+                    color: Colors.white,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Lupa Password',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: isDark ? Colors.white : AppColors.textDark,
-                      ),
+                      'Tautan reset password telah dikirim ke $email. Periksa kotak masuk/spam.',
                     ),
                   ),
                 ],
               ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Masukkan email akun SimpanNota Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  TextField(
-                    controller: resetEmailController,
-                    keyboardType: TextInputType.emailAddress,
-                    autofocus: resetEmailController.text.isEmpty,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : AppColors.textDark,
-                      fontSize: 14,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'Alamat Email',
-                      labelStyle: TextStyle(
-                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.email_outlined,
-                        color: AppColors.primaryBlue,
-                      ),
-                      filled: true,
-                      fillColor: isDark ? const Color(0xFF0F172A) : AppColors.background,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: isDark ? const Color(0xFF334155) : AppColors.cardBorder,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: isDark ? const Color(0xFF334155) : AppColors.cardBorder,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: const BorderSide(
-                          color: AppColors.primaryBlue,
-                          width: 1.5,
-                        ),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                    ),
-                  ),
-                  if (dialogError != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        dialogError!,
-                        style: TextStyle(
-                          color: Colors.red.shade400,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                ],
+              backgroundColor: Colors.green.shade600,
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
               ),
-              actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              actions: [
-                TextButton(
-                  onPressed: isSending
-                      ? null
-                      : () => Navigator.pop(dialogContext),
-                  child: Text(
-                    'Batal',
-                    style: TextStyle(
-                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                ElevatedButton(
-                  onPressed: isSending
-                      ? null
-                      : () async {
-                          final email = resetEmailController.text.trim();
-                          if (email.isEmpty || !email.contains('@')) {
-                            setDialogState(() {
-                              dialogError = 'Masukkan alamat email yang valid.';
-                            });
-                            return;
-                          }
-
-                          setDialogState(() {
-                            isSending = true;
-                            dialogError = null;
-                          });
-
-                          try {
-                            if (SupabaseConstants.isConfigured) {
-                              await Supabase.instance.client.auth
-                                  .resetPasswordForEmail(
-                                    email,
-                                    redirectTo: kIsWeb ? null : 'io.supabase.simpannota://login-callback',
-                                  );
-                            }
-
-                            if (dialogContext.mounted) {
-                              Navigator.pop(dialogContext);
-                            }
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Row(
-                                    children: [
-                                      const Icon(
-                                        Icons.mark_email_read_rounded,
-                                        color: Colors.white,
-                                      ),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          'Tautan reset password telah dikirim ke $email. Periksa kotak masuk/spam.',
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  backgroundColor: Colors.green.shade600,
-                                  behavior: SnackBarBehavior.floating,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  duration: const Duration(seconds: 4),
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            setDialogState(() {
-                              isSending = false;
-                              dialogError = 'Gagal mengirim email: $e';
-                            });
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryBlue,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 10,
-                    ),
-                  ),
-                  child: isSending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Text(
-                          'Kirim Tautan',
-                          style: TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                ),
-              ],
-            );
-          },
-        );
-      },
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final keyboardBottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentColor = isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -1098,23 +921,18 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            24.0,
-            24.0,
-            24.0,
-            24.0 + keyboardBottomInset,
-          ),
+          padding: const EdgeInsets.all(24.0),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: 10),
-              const Text(
+              Text(
                 'Selamat Datang',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 30,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.primaryBlue,
+                  color: accentColor,
                 ),
               ),
               const SizedBox(height: 12),
@@ -1207,11 +1025,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   decoration: InputDecoration(
                     hintText: 'Email',
                     hintStyle: TextStyle(
-                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textMuted,
+                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                     ),
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.email_outlined,
-                      color: AppColors.primaryBlue,
+                      color: accentColor,
                     ),
                     filled: true,
                     fillColor: isDark ? const Color(0xFF0F172A) : AppColors.lightBlue,
@@ -1257,11 +1075,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   decoration: InputDecoration(
                     hintText: 'Password',
                     hintStyle: TextStyle(
-                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textMuted,
+                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                     ),
-                    prefixIcon: const Icon(
+                    prefixIcon: Icon(
                       Icons.lock_outline,
-                      color: AppColors.primaryBlue,
+                      color: accentColor,
                     ),
                     suffixIcon: Semantics(
                       button: true,
@@ -1438,15 +1256,24 @@ class _LoginScreenState extends State<LoginScreen> {
                                 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/480px-Google_%22G%22_logo.svg.png',
                                 width: 22,
                                 height: 22,
+                                errorBuilder: (_, _, _) => Icon(
+                                  Icons.g_mobiledata_rounded,
+                                  size: 24,
+                                  color: accentColor,
+                                ),
                               ),
                         ),
                         const SizedBox(width: 12),
-                        Text(
-                          'Lanjutkan dengan Google',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: isDark ? Colors.white : AppColors.textDark,
+                        Flexible(
+                          child: Text(
+                            'Lanjutkan dengan Google',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: isDark ? Colors.white : AppColors.textDark,
+                            ),
                           ),
                         ),
                       ],
@@ -1468,10 +1295,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         FadePageRoute(page: const RegisterScreen()),
                       );
                     },
-                    child: const Text(
+                    child: Text(
                       'Belum punya akun? Buat akun baru',
                       style: TextStyle(
-                        color: AppColors.primaryBlue,
+                        color: accentColor,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1507,6 +1334,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       TextEditingController();
   bool _isPasswordVisible = false;
   bool _isLoading = false;
+  bool _isEmailRegisterInProgress = false;
   String? _errorMessage;
   StreamSubscription<AuthState>? _authSubscription;
 
@@ -1517,15 +1345,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
       try {
         _authSubscription = Supabase.instance.client.auth.onAuthStateChange
             .listen((data) {
+              if (!mounted) return;
               final AuthChangeEvent event = data.event;
-              if (event == AuthChangeEvent.signedIn && mounted) {
+              final isCurrentRoute = ModalRoute.of(context)?.isCurrent ?? true;
+              if (event == AuthChangeEvent.signedIn &&
+                  isCurrentRoute &&
+                  !_isEmailRegisterInProgress) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: const Row(
                       children: [
                         Icon(Icons.check_circle, color: Colors.white),
                         SizedBox(width: 8),
-                        Text('Registrasi Google berhasil! Selamat datang.'),
+                        Expanded(
+                          child: Text('Registrasi Google berhasil! Selamat datang.'),
+                        ),
                       ],
                     ),
                     backgroundColor: Colors.green.shade600,
@@ -1558,6 +1392,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> _handleRegister() async {
+    if (_isLoading) return;
     final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text;
@@ -1573,7 +1408,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 8),
-              Text(nameError),
+              Expanded(child: Text(nameError)),
             ],
           ),
           backgroundColor: Colors.red.shade600,
@@ -1595,7 +1430,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 8),
-              Text(emailError),
+              Expanded(child: Text(emailError)),
             ],
           ),
           backgroundColor: Colors.red.shade600,
@@ -1617,7 +1452,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 8),
-              Text(passwordError),
+              Expanded(child: Text(passwordError)),
             ],
           ),
           backgroundColor: Colors.red.shade600,
@@ -1639,7 +1474,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             children: [
               const Icon(Icons.error_outline, color: Colors.white),
               const SizedBox(width: 8),
-              Text(confirmError),
+              Expanded(child: Text(confirmError)),
             ],
           ),
           backgroundColor: Colors.red.shade600,
@@ -1658,12 +1493,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() {
       _isLoading = true;
+      _isEmailRegisterInProgress = true;
       _errorMessage = null;
     });
 
     if (!SupabaseConstants.isConfigured) {
       if (!mounted) return;
-      setState(() => _isLoading = false);
+      setState(() {
+        _isLoading = false;
+        _isEmailRegisterInProgress = false;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: const Row(
@@ -1728,7 +1567,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         );
       }
     } on AuthException catch (e, stack) {
-      AppLogger.error('AUTH', 'Gagal login AuthException: ${e.message}', e, stack);
+      AppLogger.error('AUTH', 'Gagal registrasi AuthException: ${e.message}', e, stack);
       if (!mounted) return;
       final msg = e.message.toLowerCase();
       String userMessage = e.message;
@@ -1776,11 +1615,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
       );
     } finally {
+      _isEmailRegisterInProgress = false;
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
   Future<void> _handleGoogleLogin() async {
+    if (_isLoading) return;
     setState(() => _isLoading = true);
 
     if (!SupabaseConstants.isConfigured) {
@@ -1817,12 +1658,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       );
       if (!success && mounted) {
         AppLogger.warning('AUTH', 'Google OAuth tidak dapat dilanjutkan.');
-        setState(() => _isLoading = false);
       }
     } catch (e, stack) {
       AppLogger.error('AUTH', 'Gagal login Google OAuth: $e', e, stack);
       if (mounted) {
-        setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
@@ -1841,13 +1680,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
           ),
         );
       }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final keyboardBottomInset = MediaQuery.of(context).viewInsets.bottom;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentColor = isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue;
 
     return PopScope(
       canPop: false,
@@ -1881,23 +1724,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: EdgeInsets.fromLTRB(
-              24.0,
-              24.0,
-              24.0,
-              24.0 + keyboardBottomInset,
-            ),
+            padding: const EdgeInsets.all(24.0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 10),
-                const Text(
+                Text(
                   'Buat Akun Baru',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 30,
                     fontWeight: FontWeight.bold,
-                    color: AppColors.primaryBlue,
+                    color: accentColor,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1958,11 +1796,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     decoration: InputDecoration(
                       hintText: 'Nama Lengkap',
                       hintStyle: TextStyle(
-                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textMuted,
+                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                       ),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.person_outline,
-                        color: AppColors.primaryBlue,
+                        color: accentColor,
                       ),
                       filled: true,
                       fillColor: isDark ? const Color(0xFF0F172A) : AppColors.lightBlue,
@@ -2008,24 +1846,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     decoration: InputDecoration(
                       hintText: '81234567890 (WhatsApp)',
                       hintStyle: TextStyle(
-                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textMuted,
+                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                       ),
                       prefixIcon: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.phone_outlined,
-                              color: AppColors.primaryBlue,
+                              color: accentColor,
                               size: 20,
                             ),
                             const SizedBox(width: 8),
-                            const Text(
+                            Text(
                               '+62',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: AppColors.primaryBlue,
+                                color: accentColor,
                                 fontSize: 15,
                               ),
                             ),
@@ -2084,11 +1922,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     decoration: InputDecoration(
                       hintText: 'Email',
                       hintStyle: TextStyle(
-                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textMuted,
+                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                       ),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.email_outlined,
-                        color: AppColors.primaryBlue,
+                        color: accentColor,
                       ),
                       filled: true,
                       fillColor: isDark ? const Color(0xFF0F172A) : AppColors.lightBlue,
@@ -2134,11 +1972,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     decoration: InputDecoration(
                       hintText: 'Password (min. 6 karakter)',
                       hintStyle: TextStyle(
-                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textMuted,
+                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                       ),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.lock_outline,
-                        color: AppColors.primaryBlue,
+                        color: accentColor,
                       ),
                       suffixIcon: Semantics(
                         button: true,
@@ -2203,11 +2041,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     decoration: InputDecoration(
                       hintText: 'Konfirmasi Password',
                       hintStyle: TextStyle(
-                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textMuted,
+                        color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
                       ),
-                      prefixIcon: const Icon(
+                      prefixIcon: Icon(
                         Icons.lock_outline,
-                        color: AppColors.primaryBlue,
+                        color: accentColor,
                       ),
                       filled: true,
                       fillColor: isDark ? const Color(0xFF0F172A) : AppColors.lightBlue,
@@ -2335,15 +2173,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                   'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c1/Google_%22G%22_logo.svg/480px-Google_%22G%22_logo.svg.png',
                                   width: 22,
                                   height: 22,
+                                  errorBuilder: (_, _, _) => Icon(
+                                    Icons.g_mobiledata_rounded,
+                                    size: 24,
+                                    color: accentColor,
+                                  ),
                                 ),
                           ),
                           const SizedBox(width: 12),
-                          Text(
-                            'Daftar dengan Google',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.white : AppColors.textDark,
+                          Flexible(
+                            child: Text(
+                              'Daftar dengan Google',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: isDark ? Colors.white : AppColors.textDark,
+                              ),
                             ),
                           ),
                         ],
@@ -2365,10 +2212,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         FadePageRoute(page: const LoginScreen()),
                       );
                     },
-                    child: const Text(
+                    child: Text(
                       'Sudah punya akun? Masuk di sini',
                       style: TextStyle(
-                        color: AppColors.primaryBlue,
+                        color: accentColor,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -2383,4 +2230,204 @@ class _RegisterScreenState extends State<RegisterScreen> {
     ),
   );
 }
+}
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  final String initialEmail;
+  final void Function(String email) onEmailSent;
+
+  const _ForgotPasswordDialog({
+    required this.initialEmail,
+    required this.onEmailSent,
+  });
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final TextEditingController _resetEmailController;
+  bool _isSending = false;
+  String? _dialogError;
+
+  @override
+  void initState() {
+    super.initState();
+    _resetEmailController = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _resetEmailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_isSending) return;
+    final email = _resetEmailController.text.trim();
+    final emailErr = InputValidator.validateEmail(email);
+    if (emailErr != null) {
+      setState(() => _dialogError = emailErr);
+      return;
+    }
+
+    setState(() {
+      _isSending = true;
+      _dialogError = null;
+    });
+
+    try {
+      if (SupabaseConstants.isConfigured) {
+        await Supabase.instance.client.auth.resetPasswordForEmail(
+          email,
+          redirectTo: kIsWeb ? null : 'io.supabase.simpannota://login-callback',
+        );
+      }
+      if (!mounted) return;
+      Navigator.pop(context);
+      widget.onEmailSent(email);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+          _dialogError = 'Gagal mengirim email: $e';
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final accentColor = isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue;
+
+    return AlertDialog(
+      backgroundColor: isDark ? const Color(0xFF1E293B) : AppColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF0F2B48) : AppColors.lightBlue,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(Icons.lock_reset_rounded, color: accentColor, size: 24),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Lupa Password',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: isDark ? Colors.white : AppColors.textDark,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Masukkan email akun SimpanNota Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi.',
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                height: 1.4,
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _resetEmailController,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: _resetEmailController.text.isEmpty,
+              enabled: !_isSending,
+              style: TextStyle(
+                color: isDark ? Colors.white : AppColors.textDark,
+                fontSize: 14,
+              ),
+              decoration: InputDecoration(
+                labelText: 'Alamat Email',
+                labelStyle: TextStyle(
+                  color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                ),
+                prefixIcon: Icon(Icons.email_outlined, color: accentColor),
+                filled: true,
+                fillColor: isDark ? const Color(0xFF0F172A) : AppColors.background,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: isDark ? const Color(0xFF334155) : AppColors.cardBorder,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(
+                    color: isDark ? const Color(0xFF334155) : AppColors.cardBorder,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: accentColor, width: 1.5),
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+              ),
+            ),
+            if (_dialogError != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _dialogError!,
+                  style: TextStyle(color: Colors.red.shade400, fontSize: 12),
+                ),
+              ),
+          ],
+        ),
+      ),
+      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      actions: [
+        TextButton(
+          onPressed: _isSending ? null : () => Navigator.pop(context),
+          child: Text(
+            'Batal',
+            style: TextStyle(
+              color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          onPressed: _isSending ? null : _submit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primaryBlue,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          ),
+          child: _isSending
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text(
+                  'Kirim Tautan',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+        ),
+      ],
+    );
+  }
 }

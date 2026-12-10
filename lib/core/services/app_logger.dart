@@ -109,19 +109,19 @@ class AppLogger {
     if (input.isEmpty) return input;
     var output = input;
 
-    // 1. Masking pasangan key-value rahasia (password, token, secret, apiKey, anonKey, dll.)
+    // 1. Masking header Authorization Bearer <token> lebih dulu agar token tidak tersisa saat key=value berjalan
+    output = output.replaceAllMapped(
+      RegExp(r'\bBearer\s+[A-Za-z0-9\-_\.=]+', caseSensitive: false),
+      (_) => 'Bearer [REDACTED]',
+    );
+
+    // 2. Masking pasangan key-value rahasia (password, token, secret, apiKey, anonKey, dll.)
     output = output.replaceAllMapped(
       RegExp(
         r'''(password|access_token|refresh_token|telegram_bot_token|authorization|token|secret|apiKey|anonKey|key)\s*[:=]\s*["']?([^"',\s\r\n]+)["']?''',
         caseSensitive: false,
       ),
       (match) => '${match.group(1)}=[REDACTED]',
-    );
-
-    // 2. Masking header Authorization Bearer <token>
-    output = output.replaceAllMapped(
-      RegExp(r'\bBearer\s+[A-Za-z0-9\-_\.=]+', caseSensitive: false),
-      (_) => 'Bearer [REDACTED]',
     );
 
     // 3. Masking token JWT (eyJ...)

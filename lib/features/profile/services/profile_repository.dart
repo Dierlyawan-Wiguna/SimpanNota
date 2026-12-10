@@ -30,6 +30,12 @@ class ProfileRepository {
     return null;
   }
 
+  /// Mengecek apakah sesi autentikasi Supabase aktif (bukan mode tamu/offline)
+  bool get isSessionActive {
+    final sb = _supabase;
+    return sb != null && sb.auth.currentUser != null;
+  }
+
   /// Mengambil profil pengguna saat ini
   UserProfile getCurrentProfile() {
     final sb = _supabase;
@@ -57,7 +63,9 @@ class ProfileRepository {
           avatarUrl: data['avatar_url']?.toString() ?? profile.avatarUrl,
         );
       }
-    } catch (_) {}
+    } catch (e, stack) {
+      AppLogger.warning('PROFILE', 'Gagal mengambil tabel profiles dari Supabase: $e', e, stack);
+    }
 
     return UserProfile.fromSupabaseUser(user);
   }
@@ -74,10 +82,13 @@ class ProfileRepository {
     final user = sb.auth.currentUser;
     if (user == null) return;
 
-    AppLogger.info('PROFILE', 'Memperbarui profil pengguna: name=$displayName, hasTelegram=${telegramChatId != null && telegramChatId.isNotEmpty}');
+    AppLogger.info(
+      'PROFILE',
+      'Memperbarui profil pengguna (hasTelegram: ${telegramChatId != null && telegramChatId.trim().isNotEmpty}).',
+    );
 
     final updatedData = Map<String, dynamic>.from(user.userMetadata ?? {});
-    updatedData['full_name'] = displayName;
+    updatedData['full_name'] = displayName.trim();
     if (phone != null && phone.isNotEmpty) {
       updatedData['phone'] = phone;
     } else {
@@ -104,7 +115,7 @@ class ProfileRepository {
     try {
       final Map<String, dynamic> upsertData = {
         'id': user.id,
-        'name': displayName,
+        'name': displayName.trim(),
         'phone': phone,
         'telegram_chat_id': (telegramChatId != null && telegramChatId.trim().isNotEmpty)
             ? telegramChatId.trim()
@@ -112,10 +123,12 @@ class ProfileRepository {
         'updated_at': DateTime.now().toUtc().toIso8601String(),
       };
       await sb.from('profiles').upsert(upsertData);
-    } catch (_) {}
+    } catch (e, stack) {
+      AppLogger.warning('PROFILE', 'Gagal sinkronisasi tabel profiles di Supabase: $e', e, stack);
+    }
   }
 
-  /// Memperbarui atau menghapus URL foto avatar profil pada metadata Supabase
+  /// Memperbarui atau menghapus URL foto avatar profil pada metadata Supabase & tabel profiles
   Future<void> updateAvatar(String? avatarPath) async {
     final sb = _supabase;
     if (sb == null) return;
@@ -133,6 +146,16 @@ class ProfileRepository {
     await sb.auth.updateUser(
       UserAttributes(data: updatedData),
     );
+
+    try {
+      await sb.from('profiles').upsert({
+        'id': user.id,
+        'avatar_url': (avatarPath != null && avatarPath.isNotEmpty) ? avatarPath : null,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      });
+    } catch (e, stack) {
+      AppLogger.warning('PROFILE', 'Gagal menyinkronkan avatar ke tabel profiles: $e', e, stack);
+    }
   }
 
   /// Mengubah kata sandi pengguna

@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -131,6 +132,9 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
 
   /// Fitur Kamera (image_picker): Memilih gambar dari Kamera atau Galeri.
   Future<void> _pickImage(ImageSource source) async {
+    if (_isProcessingImage || ref.read(addReceiptNotifierProvider).isSubmitting) {
+      return;
+    }
     setState(() {
       _isProcessingImage = true;
     });
@@ -217,13 +221,17 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
         setState(() {
           _isProcessingImage = false;
         });
+        final lower = e.toString().toLowerCase();
+        final friendly = (lower.contains('permission') || lower.contains('denied'))
+            ? 'Izin akses kamera/galeri ditolak. Aktifkan izin pada Pengaturan perangkat.'
+            : 'Gagal memproses gambar: $e';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
                 const Icon(Icons.error_outline, color: Colors.white),
                 const SizedBox(width: 8),
-                Expanded(child: Text('Gagal memproses gambar: $e')),
+                Expanded(child: Text(friendly)),
               ],
             ),
             backgroundColor: Colors.red.shade600,
@@ -237,6 +245,9 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
 
   /// Fitur Multi-Lampiran: Memilih gambar kartu garansi fisik dari Kamera atau Galeri.
   Future<void> _pickWarrantyCardImage(ImageSource source) async {
+    if (_isProcessingWarrantyCard || ref.read(addReceiptNotifierProvider).isSubmitting) {
+      return;
+    }
     setState(() {
       _isProcessingWarrantyCard = true;
     });
@@ -307,13 +318,17 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
         setState(() {
           _isProcessingWarrantyCard = false;
         });
+        final lower = e.toString().toLowerCase();
+        final friendly = (lower.contains('permission') || lower.contains('denied'))
+            ? 'Izin akses kamera/galeri ditolak. Aktifkan izin pada Pengaturan perangkat.'
+            : 'Gagal memproses gambar: $e';
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
               children: [
                 const Icon(Icons.error_outline, color: Colors.white),
                 const SizedBox(width: 8),
-                Expanded(child: Text('Gagal memproses gambar: $e')),
+                Expanded(child: Text(friendly)),
               ],
             ),
             backgroundColor: Colors.red.shade600,
@@ -468,6 +483,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
         ),
       );
 
+      if (!mounted) return;
       // Fokuskan kursor ke TextField Alamat Toko agar pengguna bisa langsung mengetik
       _addressFocusNode.requestFocus();
       return;
@@ -508,6 +524,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime.now(),
     );
+    if (!mounted) return;
     if (picked != null && picked != _purchaseDate) {
       setState(() {
         _purchaseDate = picked;
@@ -560,11 +577,15 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
 
   /// Fungsi ini dipanggil ketika user menekan tombol "Simpan Nota".
   Future<void> _onSubmit() async {
+    final currentState = ref.read(addReceiptNotifierProvider);
+    if (currentState.isSubmitting) return;
     final notifier = ref.read(addReceiptNotifierProvider.notifier);
-    
-    final String storeText = _addressController.text.trim().isNotEmpty
-        ? '${_storeController.text.trim()} (${_addressController.text.trim()})'
-        : _storeController.text.trim();
+
+    final trimmedStore = _storeController.text.trim();
+    final trimmedAddress = _addressController.text.trim();
+    final String storeText = trimmedStore.isEmpty
+        ? ''
+        : (trimmedAddress.isNotEmpty ? '$trimmedStore ($trimmedAddress)' : trimmedStore);
 
     int months = 0;
     int days = 0;
@@ -579,7 +600,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
 
     final savedReceipt = await notifier.submitReceipt(
       editId: widget.receiptToEdit?.id,
-      productName: _nameController.text, 
+      productName: _nameController.text.trim(),
       selectedCategory: _selectedCategory,
       storeName: storeText,
       purchaseDate: _purchaseDate,
@@ -593,7 +614,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
       if (savedReceipt != null) {
         await NotificationService().showReceiptSavedNotification(
           productName: _nameController.text.trim(),
-          storeName: _storeController.text.trim(),
+          storeName: trimmedStore,
         );
 
         if (!mounted) return;
@@ -622,7 +643,10 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
         Navigator.of(context).pop();
       } else {
         final error = ref.read(addReceiptNotifierProvider).validationError;
-        if (error != null && error.startsWith('Gagal')) {
+        if (error != null &&
+            (error.startsWith('Gagal') ||
+                error.contains('kedaluwarsa') ||
+                error.contains('negatif'))) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Row(
@@ -647,9 +671,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final state = ref.watch(addReceiptNotifierProvider);
-
-    // Keyboard-Safe UI: Ambil bottom viewInsets agar input box tidak tertutup keyboard
-    final keyboardBottomInset = MediaQuery.of(context).viewInsets.bottom;
+    final accentColor = isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
@@ -723,7 +745,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                 children: [
                   Expanded(
                     child: SingleChildScrollView(
-                      padding: EdgeInsets.only(bottom: keyboardBottomInset),
+                      padding: const EdgeInsets.only(bottom: 12),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
@@ -753,7 +775,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                       ],
                                     ),
                                   )
-                                : _imagePath != null
+                                : (_imagePath != null && _imagePath!.trim().isNotEmpty)
                                     ? Stack(
                                         fit: StackFit.expand,
                                         children: [
@@ -767,22 +789,45 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                                       child: Icon(Icons.broken_image, size: 60, color: Colors.grey),
                                                     ),
                                                   )
-                                                : Image.file(
-                                                    File(_imagePath!),
-                                                    fit: BoxFit.cover,
-                                                  ),
+                                                : File(_imagePath!).existsSync()
+                                                    ? Image.file(
+                                                        File(_imagePath!),
+                                                        fit: BoxFit.cover,
+                                                        errorBuilder: (ctx, error, stackTrace) => const Center(
+                                                          child: Icon(Icons.broken_image, size: 60, color: Colors.grey),
+                                                        ),
+                                                      )
+                                                    : const Center(
+                                                        child: Column(
+                                                          mainAxisAlignment: MainAxisAlignment.center,
+                                                          children: [
+                                                            Icon(Icons.image_not_supported_outlined, size: 44, color: Colors.grey),
+                                                            SizedBox(height: 6),
+                                                            Text(
+                                                              'File foto lokal tidak ditemukan',
+                                                              style: TextStyle(fontSize: 12, color: Colors.grey),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
                                           ),
                                           Positioned(
                                             bottom: 8,
                                             right: 8,
-                                            child: Row(
+                                            left: 8,
+                                            child: Wrap(
+                                              alignment: WrapAlignment.end,
+                                              spacing: 6,
+                                              runSpacing: 6,
                                               children: [
                                                 Semantics(
                                                   button: true,
                                                   label: 'Foto ulang nota dengan kamera',
                                                   hint: 'Ketuk untuk mengambil foto nota baru dari kamera',
                                                   child: ElevatedButton.icon(
-                                                    onPressed: () => _pickImage(ImageSource.camera),
+                                                    onPressed: (_isProcessingImage || state.isSubmitting)
+                                                        ? null
+                                                        : () => _pickImage(ImageSource.camera),
                                                     icon: const Icon(Icons.camera_alt, size: 16),
                                                     label: const Text('Foto Ulang'),
                                                     style: ElevatedButton.styleFrom(
@@ -792,13 +837,14 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                                     ),
                                                   ),
                                                 ),
-                                                const SizedBox(width: 6),
                                                 Semantics(
                                                   button: true,
                                                   label: 'Pilih foto ulang dari galeri',
                                                   hint: 'Ketuk untuk memilih foto nota lain dari galeri',
                                                   child: ElevatedButton.icon(
-                                                    onPressed: () => _pickImage(ImageSource.gallery),
+                                                    onPressed: (_isProcessingImage || state.isSubmitting)
+                                                        ? null
+                                                        : () => _pickImage(ImageSource.gallery),
                                                     icon: const Icon(Icons.photo_library, size: 16),
                                                     label: const Text('Galeri'),
                                                     style: ElevatedButton.styleFrom(
@@ -816,7 +862,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                     : Column(
                                         mainAxisAlignment: MainAxisAlignment.center,
                                         children: [
-                                          Icon(Icons.receipt_long_rounded, size: 48, color: AppColors.primaryBlue.withValues(alpha: 0.7)),
+                                          Icon(Icons.receipt_long_rounded, size: 48, color: accentColor.withValues(alpha: 0.85)),
                                           const SizedBox(height: 8),
                                           Text(
                                             'Lampirkan Foto Nota',
@@ -826,36 +872,44 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                             ),
                                           ),
                                           const SizedBox(height: 12),
-                                          Row(
-                                            mainAxisAlignment: MainAxisAlignment.center,
-                                            children: [
-                                              Semantics(
-                                                button: true,
-                                                label: 'Buka kamera',
-                                                hint: 'Ketuk untuk mengambil foto nota langsung dengan kamera HP',
-                                                child: ElevatedButton.icon(
-                                                  onPressed: () => _pickImage(ImageSource.camera),
-                                                  icon: const Icon(Icons.camera_alt, size: 18),
-                                                  label: const Text('Buka Kamera'),
-                                                  style: ElevatedButton.styleFrom(
-                                                    backgroundColor: AppColors.primaryBlue,
-                                                    foregroundColor: Colors.white,
-                                                    elevation: 2,
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                                            child: Wrap(
+                                              alignment: WrapAlignment.center,
+                                              spacing: 10,
+                                              runSpacing: 8,
+                                              children: [
+                                                Semantics(
+                                                  button: true,
+                                                  label: 'Buka kamera',
+                                                  hint: 'Ketuk untuk mengambil foto nota langsung dengan kamera HP',
+                                                  child: ElevatedButton.icon(
+                                                    onPressed: (_isProcessingImage || state.isSubmitting)
+                                                        ? null
+                                                        : () => _pickImage(ImageSource.camera),
+                                                    icon: const Icon(Icons.camera_alt, size: 18),
+                                                    label: const Text('Buka Kamera'),
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: AppColors.primaryBlue,
+                                                      foregroundColor: Colors.white,
+                                                      elevation: 2,
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
-                                              const SizedBox(width: 12),
-                                              Semantics(
-                                                button: true,
-                                                label: 'Pilih dari galeri',
-                                                hint: 'Ketuk untuk memilih gambar foto nota yang sudah ada di galeri',
-                                                child: OutlinedButton.icon(
-                                                  onPressed: () => _pickImage(ImageSource.gallery),
-                                                  icon: const Icon(Icons.photo_library, size: 18),
-                                                  label: const Text('Dari Galeri'),
+                                                Semantics(
+                                                  button: true,
+                                                  label: 'Pilih dari galeri',
+                                                  hint: 'Ketuk untuk memilih gambar foto nota yang sudah ada di galeri',
+                                                  child: OutlinedButton.icon(
+                                                    onPressed: (_isProcessingImage || state.isSubmitting)
+                                                        ? null
+                                                        : () => _pickImage(ImageSource.gallery),
+                                                    icon: const Icon(Icons.photo_library, size: 18),
+                                                    label: const Text('Dari Galeri'),
+                                                  ),
                                                 ),
-                                              ),
-                                            ],
+                                              ],
+                                            ),
                                           ),
                                         ],
                                       ),
@@ -888,11 +942,13 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                               children: [
                                 Row(
                                   children: [
-                                    const Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primaryBlue),
+                                    Icon(Icons.verified_user_outlined, size: 18, color: accentColor),
                                     const SizedBox(width: 8),
-                                    const Text(
-                                      'Foto Kartu Garansi Fisik',
-                                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                    const Flexible(
+                                      child: Text(
+                                        'Foto Kartu Garansi Fisik',
+                                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      ),
                                     ),
                                     const SizedBox(width: 6),
                                     Container(
@@ -901,9 +957,13 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                         color: Colors.grey.withValues(alpha: 0.15),
                                         borderRadius: BorderRadius.circular(6),
                                       ),
-                                      child: const Text(
+                                      child: Text(
                                         'Opsional',
-                                        style: TextStyle(fontSize: 10, color: Colors.grey, fontWeight: FontWeight.w600),
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade700,
+                                          fontWeight: FontWeight.w600,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -911,7 +971,10 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   'Sertakan foto fisik kartu garansi, barcode toko, atau nomor seri IMEI sebagai bukti cadangan.',
-                                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark ? const Color(0xFF94A3B8) : Colors.grey.shade600,
+                                  ),
                                 ),
                                 const SizedBox(height: 10),
                                 if (_isProcessingWarrantyCard)
@@ -921,7 +984,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                       child: CircularProgressIndicator(),
                                     ),
                                   )
-                                else if (_warrantyCardPath != null)
+                                else if (_warrantyCardPath != null && _warrantyCardPath!.trim().isNotEmpty)
                                   Stack(
                                     children: [
                                       ClipRRect(
@@ -937,10 +1000,17 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                                     child: Icon(Icons.broken_image, size: 40, color: Colors.grey),
                                                   ),
                                                 )
-                                              : Image.file(
-                                                  File(_warrantyCardPath!),
-                                                  fit: BoxFit.cover,
-                                                ),
+                                              : File(_warrantyCardPath!).existsSync()
+                                                  ? Image.file(
+                                                      File(_warrantyCardPath!),
+                                                      fit: BoxFit.cover,
+                                                      errorBuilder: (ctx, err, stack) => const Center(
+                                                        child: Icon(Icons.broken_image, size: 40, color: Colors.grey),
+                                                      ),
+                                                    )
+                                                  : const Center(
+                                                      child: Icon(Icons.image_not_supported_outlined, size: 40, color: Colors.grey),
+                                                    ),
                                         ),
                                       ),
                                       Positioned(
@@ -1077,6 +1147,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                             child: TextField(
                               controller: _addressController,
                               focusNode: _addressFocusNode,
+                              onChanged: (_) => setState(() {}),
                               decoration: InputDecoration(
                                 labelText: 'Alamat Toko',
                                 hintText: 'Contoh: Jl. Jenderal Sudirman No. 12, Jakarta',
@@ -1108,8 +1179,8 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                 icon: const Icon(Icons.search_rounded, size: 18),
                                 label: const Text('Cari Lokasi Toko'),
                                 style: OutlinedButton.styleFrom(
-                                  foregroundColor: AppColors.primaryBlue,
-                                  side: const BorderSide(color: AppColors.primaryBlue),
+                                  foregroundColor: accentColor,
+                                  side: BorderSide(color: accentColor),
                                 ),
                               ),
                             ),
@@ -1186,14 +1257,16 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                             children: [
                               Row(
                                 children: [
-                                  const Icon(Icons.verified_user_outlined, size: 18, color: AppColors.primaryBlue),
+                                  Icon(Icons.verified_user_outlined, size: 18, color: accentColor),
                                   const SizedBox(width: 6),
-                                  Text(
-                                    'Pilihan Waktu Garansi',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: isDark ? const Color(0xFFCBD5E1) : Colors.grey.shade700,
+                                  Flexible(
+                                    child: Text(
+                                      'Pilihan Waktu Garansi',
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark ? const Color(0xFFCBD5E1) : Colors.grey.shade700,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -1219,11 +1292,17 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                   child: TextField(
                                     controller: _warrantyMonthsController,
                                     keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      LengthLimitingTextInputFormatter(4),
+                                    ],
                                     decoration: InputDecoration(
                                       labelText: 'Durasi Garansi',
                                       suffixText: 'Bulan',
                                       border: const OutlineInputBorder(),
-                                      errorText: state.validationError != null && state.validationError!.contains('Durasi garansi')
+                                      errorText: state.validationError != null &&
+                                              (state.validationError!.contains('Durasi garansi') ||
+                                                  state.validationError!.contains('kedaluwarsa'))
                                           ? state.validationError
                                           : null,
                                     ),
@@ -1241,11 +1320,17 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                   child: TextField(
                                     controller: _warrantyDaysController,
                                     keyboardType: TextInputType.number,
+                                    inputFormatters: [
+                                      FilteringTextInputFormatter.digitsOnly,
+                                      LengthLimitingTextInputFormatter(4),
+                                    ],
                                     decoration: InputDecoration(
                                       labelText: 'Durasi Garansi',
                                       suffixText: 'Hari',
                                       border: const OutlineInputBorder(),
-                                      errorText: state.validationError != null && state.validationError!.contains('Durasi garansi')
+                                      errorText: state.validationError != null &&
+                                              (state.validationError!.contains('Durasi garansi') ||
+                                                  state.validationError!.contains('kedaluwarsa'))
                                           ? state.validationError
                                           : null,
                                     ),
@@ -1255,7 +1340,7 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                     },
                                   ),
                                 )
-                              else
+                              else ...[
                                 Row(
                                   children: [
                                     Expanded(
@@ -1265,13 +1350,14 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                         child: TextField(
                                           controller: _warrantyMonthsController,
                                           keyboardType: TextInputType.number,
-                                          decoration: InputDecoration(
+                                          inputFormatters: [
+                                            FilteringTextInputFormatter.digitsOnly,
+                                            LengthLimitingTextInputFormatter(4),
+                                          ],
+                                          decoration: const InputDecoration(
                                             labelText: 'Bulan',
                                             suffixText: 'Bln',
-                                            border: const OutlineInputBorder(),
-                                            errorText: state.validationError != null && state.validationError!.contains('Durasi garansi')
-                                                ? state.validationError
-                                                : null,
+                                            border: OutlineInputBorder(),
                                           ),
                                           onChanged: (_) {
                                             setState(() {});
@@ -1288,6 +1374,10 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                         child: TextField(
                                           controller: _warrantyDaysController,
                                           keyboardType: TextInputType.number,
+                                          inputFormatters: [
+                                            FilteringTextInputFormatter.digitsOnly,
+                                            LengthLimitingTextInputFormatter(4),
+                                          ],
                                           decoration: const InputDecoration(
                                             labelText: 'Hari',
                                             suffixText: 'Hari',
@@ -1302,6 +1392,20 @@ class _AddReceiptScreenState extends ConsumerState<AddReceiptScreen> {
                                     ),
                                   ],
                                 ),
+                                if (state.validationError != null &&
+                                    (state.validationError!.contains('Durasi garansi') ||
+                                        state.validationError!.contains('kedaluwarsa')))
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6, left: 4),
+                                    child: Text(
+                                      state.validationError!,
+                                      style: TextStyle(
+                                        color: isDark ? Colors.red.shade300 : Colors.red.shade700,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                              ],
 
                               // Live Preview Kartu Masa Berlaku Garansi
                               if (_calculateExpirationPreview() != null)

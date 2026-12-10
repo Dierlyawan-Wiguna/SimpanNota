@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../domain/category.dart';
@@ -63,7 +64,10 @@ class ReceiptRepository {
       final file = File(localPath);
       if (!await file.exists()) return localPath;
 
-      final extension = localPath.split('.').last;
+      final rawExt = p.extension(localPath).toLowerCase();
+      final extension = (rawExt.length > 1 && rawExt.length <= 6)
+          ? rawExt.substring(1)
+          : 'jpg';
       final fileName =
           'receipt_${DateTime.now().millisecondsSinceEpoch}_${localPath.hashCode.abs()}.$extension';
 
@@ -160,16 +164,18 @@ class ReceiptRepository {
     required String fotoPath,
     String? fotoKartuGaransiPath,
   }) async {
-    AppLogger.info('RECEIPT', 'Menyimpan nota baru: $namaBarang');
-    final resolvedImagePath = await uploadImageIfNeeded(fotoPath);
-    final resolvedCardPath = fotoKartuGaransiPath != null && fotoKartuGaransiPath.isNotEmpty
-        ? await uploadImageIfNeeded(fotoKartuGaransiPath)
+    final trimmedProduct = namaBarang.trim();
+    final trimmedStore = namaToko.trim();
+    AppLogger.info('RECEIPT', 'Menyimpan nota baru: $trimmedProduct');
+    final resolvedImagePath = await uploadImageIfNeeded(fotoPath.trim());
+    final resolvedCardPath = fotoKartuGaransiPath != null && fotoKartuGaransiPath.trim().isNotEmpty
+        ? await uploadImageIfNeeded(fotoKartuGaransiPath.trim())
         : null;
 
     final receipt = Receipt(
-      productName: namaBarang,
+      productName: trimmedProduct,
       category: kategori,
-      storeName: namaToko,
+      storeName: trimmedStore,
       purchaseDate: tanggalBeli,
       warrantyMonths: durasiGaransiBulan,
       warrantyDays: durasiGaransiHari,
@@ -231,17 +237,19 @@ class ReceiptRepository {
     required String fotoPath,
     String? fotoKartuGaransiPath,
   }) async {
-    AppLogger.info('RECEIPT', 'Memperbarui nota ID: $id ($namaBarang)');
-    final resolvedImagePath = await uploadImageIfNeeded(fotoPath);
-    final resolvedCardPath = fotoKartuGaransiPath != null && fotoKartuGaransiPath.isNotEmpty
-        ? await uploadImageIfNeeded(fotoKartuGaransiPath)
+    final trimmedProduct = namaBarang.trim();
+    final trimmedStore = namaToko.trim();
+    AppLogger.info('RECEIPT', 'Memperbarui nota ID: $id ($trimmedProduct)');
+    final resolvedImagePath = await uploadImageIfNeeded(fotoPath.trim());
+    final resolvedCardPath = fotoKartuGaransiPath != null && fotoKartuGaransiPath.trim().isNotEmpty
+        ? await uploadImageIfNeeded(fotoKartuGaransiPath.trim())
         : null;
 
     final receipt = Receipt(
       id: id,
-      productName: namaBarang,
+      productName: trimmedProduct,
       category: kategori,
-      storeName: namaToko,
+      storeName: trimmedStore,
       purchaseDate: tanggalBeli,
       warrantyMonths: durasiGaransiBulan,
       warrantyDays: durasiGaransiHari,

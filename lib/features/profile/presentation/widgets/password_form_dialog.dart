@@ -42,6 +42,7 @@ class _PasswordFormDialogState extends State<PasswordFormDialog> {
   }
 
   Future<void> _handleSave() async {
+    if (_isSaving) return;
     final validationError = ProfileValidator.validatePasswordChange(
       newPassword: _passController.text,
       confirmPassword: _confirmPassController.text,
