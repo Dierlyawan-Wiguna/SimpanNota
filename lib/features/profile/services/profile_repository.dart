@@ -169,12 +169,22 @@ class ProfileRepository {
     );
   }
 
-  /// Keluar dari sesi akun saat ini
+  /// Keluar dari sesi akun saat ini (selalu bersihkan sesi lokal walau offline)
   Future<void> signOut() async {
     AppLogger.info('AUTH', 'Melakukan sign-out akun pengguna.');
     final sb = _supabase;
     if (sb != null) {
-      await sb.auth.signOut();
+      try {
+        await sb.auth.signOut();
+      } catch (e, stack) {
+        AppLogger.warning(
+          'AUTH',
+          'Sign-out global gagal, membersihkan sesi lokal: $e',
+          e,
+          stack,
+        );
+        await sb.auth.signOut(scope: SignOutScope.local);
+      }
     }
   }
 }

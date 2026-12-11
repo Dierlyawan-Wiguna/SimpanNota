@@ -752,8 +752,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     Switch.adaptive(
                       value: ref.watch(themeModeProvider) == ThemeMode.dark,
                       activeTrackColor: const Color(0xFF38BDF8),
-                      onChanged: (val) {
-                        ref
+                      onChanged: (val) async {
+                        await ref
                             .read(themeModeProvider.notifier)
                             .setTheme(val ? ThemeMode.dark : ThemeMode.light);
                       },

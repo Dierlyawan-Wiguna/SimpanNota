@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:simpan_nota/core/constants/app_colors.dart';
 import 'package:simpan_nota/core/constants/supabase_constants.dart';
+import 'package:simpan_nota/core/theme/theme_provider.dart';
 import 'package:simpan_nota/features/receipts/domain/category.dart';
 import 'package:simpan_nota/features/receipts/domain/warranty_status.dart';
 
@@ -261,6 +264,72 @@ TELEGRAM_BOT_TOKEN=111222:RUNTIME_TOKEN
 
     test('WarrantyStatus values array has length 3', () {
       expect(WarrantyStatus.values.length, 3);
+    });
+  });
+
+  group('ThemeModeNotifier Persistence Tests', () {
+    test('defaults to ThemeMode.light when no preference is stored', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      expect(container.read(themeModeProvider), ThemeMode.light);
+    });
+
+    test('persists dark mode across container restarts using SharedPreferences', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      // Sesi 1: pengguna mengubah tema ke Dark Mode
+      final firstContainer = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      await firstContainer.read(themeModeProvider.notifier).setTheme(ThemeMode.dark);
+      expect(firstContainer.read(themeModeProvider), ThemeMode.dark);
+      expect(prefs.getString(kThemeModePrefKey), 'dark');
+      firstContainer.dispose();
+
+      // Sesi 2 (simulasi buka ulang aplikasi): tema tetap Dark Mode
+      final reopenedPrefs = await SharedPreferences.getInstance();
+      final secondContainer = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(reopenedPrefs)],
+      );
+      addTearDown(secondContainer.dispose);
+
+      expect(secondContainer.read(themeModeProvider), ThemeMode.dark);
+    });
+
+    test('loads saved dark mode asynchronously when sharedPreferencesProvider is not overridden', () async {
+      SharedPreferences.setMockInitialValues({kThemeModePrefKey: 'dark'});
+
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+
+      expect(container.read(themeModeProvider), ThemeMode.light);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(container.read(themeModeProvider), ThemeMode.dark);
+    });
+
+    test('toggleTheme persists alternating dark and light modes', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      );
+      addTearDown(container.dispose);
+
+      await container.read(themeModeProvider.notifier).toggleTheme();
+      expect(container.read(themeModeProvider), ThemeMode.dark);
+      expect(prefs.getString(kThemeModePrefKey), 'dark');
+
+      await container.read(themeModeProvider.notifier).toggleTheme();
+      expect(container.read(themeModeProvider), ThemeMode.light);
+      expect(prefs.getString(kThemeModePrefKey), 'light');
     });
   });
 }

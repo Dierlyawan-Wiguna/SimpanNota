@@ -1,12 +1,98 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/constants/supabase_constants.dart';
 import '../../../../core/navigation/fade_page_route.dart';
+import '../../../../core/services/app_logger.dart';
 import '../../../auth/presentation/screens/auth_screen.dart';
+import '../../../receipts/presentation/screens/home_screen.dart';
 
-/// Splash Screen dengan background gradasi linear biru premium dan delay 2.5 detik
+/// Splash Screen dengan background gradasi linear biru premium dan pengecekan auto-login sesi Supabase
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({super.key});
+  final Duration splashDuration;
+  final Future<bool> Function()? checkActiveSession;
+  final WidgetBuilder? authenticatedBuilder;
+  final WidgetBuilder? unauthenticatedBuilder;
+
+  const SplashScreen({
+    super.key,
+    this.splashDuration = const Duration(milliseconds: 2500),
+    this.checkActiveSession,
+    this.authenticatedBuilder,
+    this.unauthenticatedBuilder,
+  });
+
+  /// Memeriksa ketersediaan sesi Supabase aktif (termasuk `initialSession` & refresh token kedaluwarsa).
+  static Future<bool> hasActiveSupabaseSession({
+    GoTrueClient? authClient,
+    Duration initialSessionTimeout = const Duration(milliseconds: 800),
+  }) async {
+    GoTrueClient? auth = authClient;
+    if (auth == null) {
+      if (!SupabaseConstants.isConfigured) return false;
+      try {
+        auth = Supabase.instance.client.auth;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    try {
+      Session? session = auth.currentSession;
+
+      if (session == null) {
+        try {
+          final authState = await auth.onAuthStateChange
+              .firstWhere((state) => state.event == AuthChangeEvent.initialSession)
+              .timeout(initialSessionTimeout);
+          session = authState.session ?? auth.currentSession;
+        } catch (_) {
+          session = auth.currentSession;
+        }
+      }
+
+      if (session == null) {
+        return false;
+      }
+
+      final expiresAt = session.expiresAt;
+      final isNearExpiry = expiresAt != null &&
+          DateTime.fromMillisecondsSinceEpoch(expiresAt * 1000)
+              .isBefore(DateTime.now().add(const Duration(seconds: 60)));
+
+      if (session.isExpired || isNearExpiry) {
+        AppLogger.info(
+          'AUTH',
+          'Access token hampir/sudah kedaluwarsa saat cold start, mencoba refreshSession...',
+        );
+        try {
+          final refreshed = await auth.refreshSession();
+          session = refreshed.session ?? auth.currentSession;
+        } catch (e, stack) {
+          AppLogger.warning(
+            'AUTH',
+            'Gagal memperbarui sesi Supabase saat startup: $e',
+            e,
+            stack,
+          );
+          return false;
+        }
+      }
+
+      final hasValidSession = session != null && !session.isExpired;
+      if (hasValidSession) {
+        AppLogger.info(
+          'AUTH',
+          'Sesi aktif ditemukan (${session.user.id}), mengarahkan ke HomeScreen.',
+        );
+      }
+      return hasValidSession;
+    } catch (e, stack) {
+      AppLogger.warning('AUTH', 'Gagal memeriksa sesi awal Supabase: $e', e, stack);
+      return false;
+    }
+  }
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -17,6 +103,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   late Animation<double> _fadeAnimation;
   late Animation<double> _scaleAnimation;
   Timer? _navigationTimer;
+  late final Future<bool> _sessionFuture;
 
   @override
   void initState() {
@@ -41,15 +128,31 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
     _animController.forward();
 
-    // Delay 2.5 detik sebelum berpindah ke WelcomeScreen dengan transisi Fade
-    _navigationTimer = Timer(const Duration(milliseconds: 2500), () {
-      if (mounted) {
-        Navigator.pushReplacement(
-          context,
-          FadePageRoute(page: const WelcomeScreen()),
-        );
-      }
-    });
+    // Resolusi sesi berjalan paralel sambil menampilkan animasi splash 2.5 detik
+    _sessionFuture = widget.checkActiveSession != null
+        ? widget.checkActiveSession!()
+        : SplashScreen.hasActiveSupabaseSession();
+
+    _navigationTimer = Timer(widget.splashDuration, _navigateNext);
+  }
+
+  Future<void> _navigateNext() async {
+    bool isAuthenticated = false;
+    try {
+      isAuthenticated = await _sessionFuture;
+    } catch (e, stack) {
+      AppLogger.warning('AUTH', 'Error resolusi sesi di splash: $e', e, stack);
+    }
+    if (!mounted) return;
+
+    final nextPage = isAuthenticated
+        ? (widget.authenticatedBuilder?.call(context) ?? const HomeScreen())
+        : (widget.unauthenticatedBuilder?.call(context) ?? const WelcomeScreen());
+
+    Navigator.pushReplacement(
+      context,
+      FadePageRoute(page: nextPage),
+    );
   }
 
   @override

@@ -63,19 +63,27 @@ class ProfileForm extends StatefulWidget {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              backgroundColor: isDark ? const Color(0xFF1E293B) : AppColors.surface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              backgroundColor: isDark
+                  ? const Color(0xFF1E293B)
+                  : AppColors.surface,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
               title: Row(
                 children: [
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF334155) : AppColors.lightBlue,
+                      color: isDark
+                          ? const Color(0xFF334155)
+                          : AppColors.lightBlue,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       Icons.edit_rounded,
-                      color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                      color: isDark
+                          ? const Color(0xFF38BDF8)
+                          : AppColors.primaryBlue,
                       size: 20,
                     ),
                   ),
@@ -181,7 +189,9 @@ class _ProfileFormState extends State<ProfileForm> {
       return;
     }
 
-    final tgError = ProfileValidator.validateTelegramChatId(_telegramController.text);
+    final tgError = ProfileValidator.validateTelegramChatId(
+      _telegramController.text,
+    );
     if (tgError != null) {
       setState(() => _localError = tgError);
       return;
@@ -189,14 +199,20 @@ class _ProfileFormState extends State<ProfileForm> {
 
     setState(() => _localError = null);
     final formattedPhone = ProfileValidator.formatPhone(_phoneController.text);
-    final tgId = _telegramController.text.trim().isEmpty ? null : _telegramController.text.trim();
-    final botToken = _botTokenController.text.trim().isEmpty ? null : _botTokenController.text.trim();
-    widget.onSubmit(ProfileFormData(
-      name: name,
-      phone: formattedPhone,
-      telegramChatId: tgId,
-      telegramBotToken: botToken,
-    ));
+    final tgId = _telegramController.text.trim().isEmpty
+        ? null
+        : _telegramController.text.trim();
+    final botToken = _botTokenController.text.trim().isEmpty
+        ? null
+        : _botTokenController.text.trim();
+    widget.onSubmit(
+      ProfileFormData(
+        name: name,
+        phone: formattedPhone,
+        telegramChatId: tgId,
+        telegramBotToken: botToken,
+      ),
+    );
   }
 
   Future<void> _openExternalLink(String url) async {
@@ -204,14 +220,19 @@ class _ProfileFormState extends State<ProfileForm> {
     try {
       final canOpen = await canLaunchUrl(uri);
       if (canOpen) {
-        final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        final launched = await launchUrl(
+          uri,
+          mode: LaunchMode.externalApplication,
+        );
         if (launched) return;
       }
     } catch (_) {}
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Tidak dapat membuka tautan eksternal di perangkat ini.'),
+          content: const Text(
+            'Tidak dapat membuka tautan eksternal di perangkat ini.',
+          ),
           backgroundColor: Colors.orange.shade800,
           behavior: SnackBarBehavior.floating,
         ),
@@ -225,10 +246,17 @@ class _ProfileFormState extends State<ProfileForm> {
     final activeError = widget.externalError ?? _localError;
 
     final labelColor = isDark ? const Color(0xFFE2E8F0) : AppColors.textDark;
-    final fieldFillColor = isDark ? const Color(0xFF0F172A) : AppColors.background;
-    final fieldBorderColor = isDark ? const Color(0xFF334155) : AppColors.cardBorder;
+    final fieldFillColor = isDark
+        ? const Color(0xFF0F172A)
+        : AppColors.background;
+    final fieldBorderColor = isDark
+        ? const Color(0xFF334155)
+        : AppColors.cardBorder;
     final hintColor = isDark ? AppColors.textMuted : AppColors.textGrey;
-    final textStyle = TextStyle(color: isDark ? Colors.white : AppColors.textDark, fontSize: 14);
+    final textStyle = TextStyle(
+      color: isDark ? Colors.white : AppColors.textDark,
+      fontSize: 14,
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -236,7 +264,11 @@ class _ProfileFormState extends State<ProfileForm> {
       children: [
         Text(
           'Nama Pengguna',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: labelColor,
+          ),
         ),
         const SizedBox(height: 6),
         Semantics(
@@ -266,18 +298,27 @@ class _ProfileFormState extends State<ProfileForm> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(
-                  color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                  color: isDark
+                      ? const Color(0xFF38BDF8)
+                      : AppColors.primaryBlue,
                   width: 1.5,
                 ),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
             ),
           ),
         ),
         const SizedBox(height: 16),
         Text(
           'Nomor Telepon',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: labelColor,
+          ),
         ),
         const SizedBox(height: 6),
         Semantics(
@@ -300,7 +341,9 @@ class _ProfileFormState extends State<ProfileForm> {
                       '+62',
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
-                        color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                        color: isDark
+                            ? const Color(0xFF38BDF8)
+                            : AppColors.primaryBlue,
                         fontSize: 15,
                       ),
                     ),
@@ -325,11 +368,16 @@ class _ProfileFormState extends State<ProfileForm> {
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: BorderSide(
-                  color: isDark ? const Color(0xFF38BDF8) : AppColors.primaryBlue,
+                  color: isDark
+                      ? const Color(0xFF38BDF8)
+                      : AppColors.primaryBlue,
                   width: 1.5,
                 ),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
             ),
           ),
         ),
@@ -338,7 +386,11 @@ class _ProfileFormState extends State<ProfileForm> {
         const SizedBox(height: 14),
         Text(
           'Telegram Chat ID (Opsional)',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor),
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+            color: labelColor,
+          ),
         ),
         const SizedBox(height: 6),
         Semantics(
@@ -352,7 +404,10 @@ class _ProfileFormState extends State<ProfileForm> {
             decoration: InputDecoration(
               hintText: 'Contoh: 123456789',
               hintStyle: TextStyle(color: hintColor, fontSize: 13),
-              prefixIcon: const Icon(Icons.send_rounded, color: Color(0xFF0088CC)),
+              prefixIcon: const Icon(
+                Icons.send_rounded,
+                color: Color(0xFF0088CC),
+              ),
               filled: true,
               fillColor: fieldFillColor,
               border: OutlineInputBorder(
@@ -367,7 +422,10 @@ class _ProfileFormState extends State<ProfileForm> {
                 borderRadius: BorderRadius.all(Radius.circular(12)),
                 borderSide: BorderSide(color: Color(0xFF0088CC), width: 1.5),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
             ),
           ),
         ),
@@ -380,14 +438,20 @@ class _ProfileFormState extends State<ProfileForm> {
             Expanded(
               child: Text(
                 'Telegram Bot Token (Kirim Otomatis)',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: labelColor),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: labelColor,
+                ),
               ),
             ),
             const SizedBox(width: 8),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF0C4A6E) : const Color(0xFFE0F2FE),
+                color: isDark
+                    ? const Color(0xFF0C4A6E)
+                    : const Color(0xFFE0F2FE),
                 borderRadius: BorderRadius.circular(6),
               ),
               child: Text(
@@ -395,7 +459,9 @@ class _ProfileFormState extends State<ProfileForm> {
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.bold,
-                  color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7),
+                  color: isDark
+                      ? const Color(0xFF38BDF8)
+                      : const Color(0xFF0284C7),
                 ),
               ),
             ),
@@ -415,14 +481,19 @@ class _ProfileFormState extends State<ProfileForm> {
               hintStyle: TextStyle(color: hintColor, fontSize: 13),
               prefixIcon: Icon(
                 Icons.smart_toy_outlined,
-                color: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0088CC),
+                color: isDark
+                    ? const Color(0xFF38BDF8)
+                    : const Color(0xFF0088CC),
               ),
               suffixIcon: IconButton(
                 key: const Key('toggle_bot_token_visibility'),
-                tooltip: _obscureBotToken ? 'Tampilkan Bot Token' : 'Sembunyikan Bot Token',
+                tooltip: _obscureBotToken
+                    ? 'Tampilkan Bot Token'
+                    : 'Sembunyikan Bot Token',
                 onPressed: widget.isLoading
                     ? null
-                    : () => setState(() => _obscureBotToken = !_obscureBotToken),
+                    : () =>
+                          setState(() => _obscureBotToken = !_obscureBotToken),
                 icon: Icon(
                   _obscureBotToken
                       ? Icons.visibility_outlined
@@ -445,11 +516,13 @@ class _ProfileFormState extends State<ProfileForm> {
                 borderRadius: BorderRadius.all(Radius.circular(12)),
                 borderSide: BorderSide(color: Color(0xFF0088CC), width: 1.5),
               ),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 12,
+              ),
             ),
           ),
         ),
-
         if (activeError != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
@@ -476,7 +549,9 @@ class _ProfileFormState extends State<ProfileForm> {
                   child: Text(
                     'Batal',
                     style: TextStyle(
-                      color: isDark ? const Color(0xFF94A3B8) : AppColors.textGrey,
+                      color: isDark
+                          ? const Color(0xFF94A3B8)
+                          : AppColors.textGrey,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -486,13 +561,18 @@ class _ProfileFormState extends State<ProfileForm> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryBlue,
                   foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
                 ),
                 child: widget.isLoading
                     ? const SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
                     : const Text('Simpan'),
               ),
@@ -504,10 +584,16 @@ class _ProfileFormState extends State<ProfileForm> {
   }
 
   Widget _buildTelegramTutorialPanel(bool isDark) {
-    final accentColor = isDark ? const Color(0xFF38BDF8) : const Color(0xFF0284C7);
+    final accentColor = isDark
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFF0284C7);
     final panelBg = isDark ? const Color(0xFF0F2B48) : const Color(0xFFF0F9FF);
-    final panelBorder = isDark ? const Color(0xFF1E4976) : const Color(0xFFBAE6FD);
-    final textColor = isDark ? const Color(0xFFBAE6FD) : const Color(0xFF0369A1);
+    final panelBorder = isDark
+        ? const Color(0xFF1E4976)
+        : const Color(0xFFBAE6FD);
+    final textColor = isDark
+        ? const Color(0xFFBAE6FD)
+        : const Color(0xFF0369A1);
 
     return Material(
       color: panelBg,
@@ -526,7 +612,11 @@ class _ProfileFormState extends State<ProfileForm> {
           childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           iconColor: accentColor,
           collapsedIconColor: accentColor,
-          leading: Icon(Icons.help_outline_rounded, size: 18, color: accentColor),
+          leading: Icon(
+            Icons.help_outline_rounded,
+            size: 18,
+            color: accentColor,
+          ),
           title: Text(
             'Cara Mendapatkan Chat ID & Bot Token (4 Langkah)',
             style: TextStyle(
@@ -538,7 +628,8 @@ class _ProfileFormState extends State<ProfileForm> {
           children: [
             _buildTutorialStep(
               stepTitle: 'Langkah 1 — Ambil Chat ID',
-              description: 'Buka @userinfobot, tekan Start, lalu salin angka Id Anda.',
+              description:
+                  'Buka @userinfobot, tekan Start, lalu salin angka Id Anda.',
               accentColor: accentColor,
               textColor: textColor,
               actionLabel: 'Buka @userinfobot',
@@ -548,8 +639,7 @@ class _ProfileFormState extends State<ProfileForm> {
             const SizedBox(height: 10),
             _buildTutorialStep(
               stepTitle: 'Langkah 2 — Buat Bot Baru',
-              description:
-                  'Buka @BotFather, kirim perintah /newbot, ikuti petunjuk nama & username bot, lalu salin HTTP API Token.',
+              description: 'Buka @BotFather, kirim perintah /newbot, ikuti petunjuk nama & username bot, lalu salin HTTP API Token.',
               accentColor: accentColor,
               textColor: textColor,
               actionLabel: 'Buka @BotFather',
@@ -559,16 +649,14 @@ class _ProfileFormState extends State<ProfileForm> {
             const SizedBox(height: 10),
             _buildTutorialStep(
               stepTitle: 'Langkah 3 — Aktifkan Bot (Wajib)',
-              description:
-                  'Klik tautan bot baru Anda di pesan balasan @BotFather, lalu tekan Start / Mulai agar bot diizinkan mengirim pengingat otomatis.',
+              description: 'Klik tautan bot baru Anda di pesan balasan @BotFather, lalu tekan Start / Mulai agar bot diizinkan mengirim pengingat otomatis.',
               accentColor: accentColor,
               textColor: textColor,
             ),
             const SizedBox(height: 10),
             _buildTutorialStep(
               stepTitle: 'Langkah 4 — Simpan Konfigurasi',
-              description:
-                  'Tempel Chat ID dan Bot Token pada kolom di bawah, lalu tekan Simpan.',
+              description: 'Tempel Chat ID dan Bot Token pada kolom di bawah, lalu tekan Simpan.',
               accentColor: accentColor,
               textColor: textColor,
             ),
@@ -633,11 +721,7 @@ class _ProfileFormState extends State<ProfileForm> {
         const SizedBox(height: 2),
         Text(
           description,
-          style: TextStyle(
-            fontSize: 11,
-            color: textColor,
-            height: 1.35,
-          ),
+          style: TextStyle(fontSize: 11, color: textColor, height: 1.35),
         ),
         if (actionLabel != null && onActionTap != null) ...[
           const SizedBox(height: 4),

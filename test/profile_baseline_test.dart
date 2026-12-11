@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:simpan_nota/core/theme/theme_provider.dart';
 import 'package:simpan_nota/features/profile/presentation/screens/profile_screen.dart';
 
 void main() {
@@ -96,6 +98,58 @@ void main() {
         await tester.tap(find.text('Batal'));
         await tester.pumpAndSettle();
       }
+    });
+
+    testWidgets('4. ProfileScreen menyimpan dan memulihkan pilihan Dark Mode lewat SharedPreferences', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+          child: Consumer(
+            builder: (context, ref, _) {
+              return MaterialApp(
+                themeMode: ref.watch(themeModeProvider),
+                theme: ThemeData.light(),
+                darkTheme: ThemeData.dark(),
+                home: const ProfileScreen(),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final themeSwitch = find.byType(Switch);
+      await tester.ensureVisible(themeSwitch);
+      await tester.tap(themeSwitch);
+      await tester.pumpAndSettle();
+
+      expect(prefs.getString(kThemeModePrefKey), 'dark');
+      expect(find.text('Tampilan gelap nyaman untuk mata'), findsOneWidget);
+
+      // Simulasi tutup & buka ulang dengan ProviderScope baru
+      final reopenedPrefs = await SharedPreferences.getInstance();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sharedPreferencesProvider.overrideWithValue(reopenedPrefs)],
+          child: Consumer(
+            builder: (context, ref, _) {
+              return MaterialApp(
+                themeMode: ref.watch(themeModeProvider),
+                theme: ThemeData.light(),
+                darkTheme: ThemeData.dark(),
+                home: const ProfileScreen(),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(find.text('Tampilan gelap nyaman untuk mata'), findsOneWidget);
     });
   });
 }

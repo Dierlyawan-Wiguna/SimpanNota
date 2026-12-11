@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/constants/app_colors.dart';
@@ -68,6 +69,9 @@ void main() async {
           await Supabase.initialize(
             url: SupabaseConstants.supabaseUrl,
             publishableKey: SupabaseConstants.supabaseAnonKey,
+            authOptions: const FlutterAuthClientOptions(
+              authFlowType: AuthFlowType.pkce,
+            ),
           );
           AppLogger.info('SUPABASE', 'Supabase berhasil diinisialisasi.');
         } catch (e, stack) {
@@ -85,7 +89,26 @@ void main() async {
         );
       }
 
-      runApp(const ProviderScope(child: App()));
+      SharedPreferences? prefs;
+      try {
+        prefs = await SharedPreferences.getInstance();
+      } catch (e, stack) {
+        AppLogger.warning(
+          'THEME',
+          'Gagal memuat SharedPreferences saat startup: $e',
+          e,
+          stack,
+        );
+      }
+
+      runApp(
+        ProviderScope(
+          overrides: [
+            if (prefs != null) sharedPreferencesProvider.overrideWithValue(prefs),
+          ],
+          child: const App(),
+        ),
+      );
     },
     (error, stack) {
       AppLogger.fatal('ZONE_ERROR', error.toString(), error, stack);
